@@ -41,11 +41,16 @@
   ['clientX', 'clientY', 'pageX', 'pageY'].forEach(function (n) { patch(MouseEvent.prototype, n); if (window.Touch) patch(Touch.prototype, n); });
   var gb = Element.prototype.getBoundingClientRect;
   Element.prototype.getBoundingClientRect = function () { var r = gb.call(this); if (K === 1) return r; return new DOMRect(r.left / K, r.top / K, r.width / K, r.height / K); };
-  // 尺寸变化（旋转、地址栏伸缩、全屏切换）时重新计算；此监听先于游戏自身的 resize 注册，保证游戏拿到的是新尺寸
+  // 尺寸变化时重新计算；此监听先于游戏自身的 resize 注册，保证游戏拿到的是新尺寸
   addEventListener('resize', fit);
-  var tm = 0; function later() { clearTimeout(tm); tm = setTimeout(function () { fit(); dispatchEvent(new Event('resize')); }, 120); }
-  addEventListener('orientationchange', later);
-  document.addEventListener('visibilitychange', function () { if (!document.hidden) later(); });
+  // iOS 全屏模式旋转时，resize 事件会在尺寸真正变完之前就发出，之后不再通知，游戏画布就停在旧尺寸。
+  // 所以每帧检查一次真实尺寸：尺寸变了、或画布与排版尺寸不一致，就重新计算并通知游戏
+  var lw = -1, lh = -1;
+  (function watch() {
+    var w = realW(), h = realH(), c = document.getElementById('cv');
+    if (w !== lw || h !== lh || (c && (c.width !== LW || c.height !== LH))) { lw = w; lh = h; fit(); dispatchEvent(new Event('resize')); }
+    requestAnimationFrame(watch);
+  })();
 })();
 </script>
 <title>灰烬国度</title>

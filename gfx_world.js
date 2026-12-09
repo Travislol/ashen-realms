@@ -133,7 +133,7 @@ function drawEntity(e, kind) {
   const [sx, sy] = iso(e.x, e.y);
   if (kind === 'p') {
     const p = e; const moving = trackWalk(p, p.walkT * 60);
-    const st = entState(p, moving, p.swing > 0 ? p.swing / 0.22 : 0, p.castAnim > 0 ? p.castAnim / 0.25 : 0);
+    const st = entState(p, moving, p.swing > 0 ? Math.min(1, p.swing / (p.swingMax || 0.22)) : 0, p.castAnim > 0 ? Math.min(1, p.castAnim / (p.castMax || 0.25)) : 0);
     if (p.whirl) { st.th = Math.floor(R.t * 24) % 8 * Math.PI / 4; st.atk = 0.5; }
     const L = playerLook(p);
     if (p.dead) { drawDeadPlayer(p, L, sx, sy); return; } p._da = 0;
@@ -147,7 +147,7 @@ function drawEntity(e, kind) {
   const isAlly = kind === 'a';
   const L = isAlly ? (e.mirror ? Object.assign({}, playerLook(G.p), { cloth: '#3a2050', cape: '#1a0a2a', metal: null }) : e.merc ? mercLook(e.mercType) : ALLY_LOOK[e.kind]) : LOOK[e.kind];
   const moving = trackWalk(e, e.walk || 0);
-  const st = entState(e, moving || e.chargeT > 0, e.swing > 0 ? e.swing / 0.22 : 0, 0);
+  const st = entState(e, moving || e.chargeT > 0, e.swing > 0 ? Math.min(1, e.swing / (e.swingMax || 0.22)) : 0, e.castAnim > 0 ? Math.min(1, e.castAnim / (e.castMax || 0.25)) : 0);
   const sc = (e.r / 12) * R.z * (L.scale || 1) * (L.t === 'beast' || L.t === 'beetle' || L.t === 'spider' || L.t === 'scorpion' ? 0.95 : 1);
   const h = isAlly ? 0 : hitAnim(e); st.hit = e.elite === 3 ? h * 0.4 : h; const [kx, ky] = kbOff(e, e.elite === 3 ? h * 0.3 : h);
   drawFigure(L, st, sx + kx, sy + ky - (e.z || 0) * R.z, sc, { flash: e.flash > 0, hover: G.hoverMob === e, chill: e.slowT > 0, poison: !!e.poison, alpha: isAlly && (e.mirror || L.spirit) ? 0.78 : e.hidden ? 0.13 + Math.sin(R.t * 5 + e.id) * 0.04 : null });

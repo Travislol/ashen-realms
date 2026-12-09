@@ -3,7 +3,7 @@
 // 单指：点按移动 / 攻击 / 拾取 / 对话，按住拖动持续移动；双指捏合缩放
 // 右下角：施放（按住连续施放，自动瞄准最近敌人；按住后拖动可手动瞄准方向）、攻击（自动锁定最近敌人）
 // 面板：点物品显示详情和操作按钮，再点一次执行默认操作；长按查看说明
-const TCH = { on: !!window.TOUCH, move: null, cast: null, atk: false, pinch: null, sel: null, alt: false, key: null, shown: null, lp: null, noClick: 0 };
+const TCH = { on: !!window.TOUCH, joy: null, move: null, cast: null, atk: false, pinch: null, sel: null, alt: false, key: null, shown: null, lp: null, noClick: 0 };
 
 if (TCH.on) (function () {
   addEventListener('touchend', audUnlock, { passive: true });
@@ -13,13 +13,34 @@ if (TCH.on) (function () {
   pad.innerHTML = `
     <div class="tb tcast" id="tCast"><b></b><s></s><i>施放</i></div>
     <div class="tb tatk" id="tAtk"><b>⚔</b><i>攻击</i></div>
-    <div class="tb ts" data-t="tp" style="right:126px"><b>◎</b><i>回城</i></div>
-    <div class="tb ts" data-t="merc" style="right:72px"><b>♞</b><i>佣兵</i></div>
-    <div class="tb ts" data-t="alt" style="right:18px"><b>☰</b><i>标签</i></div>`;
+    <div class="tb ts" data-t="tp" style="right:136px"><b>◎</b><i>回城</i></div>
+    <div class="tb ts" data-t="merc" style="right:76px"><b>♞</b><i>佣兵</i></div>
+    <div class="tb ts" data-t="alt" style="right:16px"><b>☰</b><i>标签</i></div>
+    <div id="tJoy"><div class="jb"></div><div class="jk"></div></div>`;
   document.body.appendChild(pad);
   const rot = document.createElement('div'); rot.id = 'trot'; rot.innerHTML = '<div style="font-size:54px">⟳</div><div>请将手机横过来游玩</div>';
   document.body.appendChild(rot);
-  const tCast = $('tCast'), tAtk = $('tAtk');
+  const tCast = $('tCast'), tAtk = $('tAtk'), tJoy = $('tJoy'), tKnob = tJoy.querySelector('.jk');
+  // ---------- 左下摇杆 ----------
+  const JR = 52; // 摇杆可推动半径
+  function joySet(t) {
+    const j = TCH.joy; let dx = t.clientX - j.cx, dy = t.clientY - j.cy; const d = Math.hypot(dx, dy);
+    if (d > JR) { dx *= JR / d; dy *= JR / d; }
+    j.m = Math.min(1, d / JR); j.jx = d ? dx / d : 0; j.jy = d ? dy / d : 0;
+    tKnob.style.transform = `translate(${dx}px,${dy}px)`;
+  }
+  tJoy.addEventListener('touchstart', e => {
+    e.preventDefault(); e.stopPropagation(); tSel(null);
+    if (!G || !G.map || G.paused || TCH.joy) return;
+    const t = e.changedTouches[0], r = tJoy.getBoundingClientRect();
+    TCH.joy = { id: t.identifier, cx: r.left + r.width / 2, cy: r.top + r.height / 2, jx: 0, jy: 0, m: 0 };
+    tJoy.classList.add('on'); joySet(t);
+    const p = G.p; if (p.act && (p.act.k === 'move' || p.act.k === 'attack')) { p.act = null; p.path = null; }
+  }, { passive: false });
+  tJoy.addEventListener('touchmove', e => { e.preventDefault(); const j = TCH.joy; if (!j) return; const t = findT(e.changedTouches, j.id); if (t) joySet(t); }, { passive: false });
+  function joyEnd(e) { e.preventDefault(); const j = TCH.joy; if (!j || !findT(e.changedTouches, j.id)) return; TCH.joy = null; tJoy.classList.remove('on'); tKnob.style.transform = ''; }
+  tJoy.addEventListener('touchend', joyEnd, { passive: false });
+  tJoy.addEventListener('touchcancel', joyEnd, { passive: false });
   const live = () => G && G.map && !G.paused && G.p && !G.p.dead;
   const findT = (list, id) => { for (const t of list) if (t.identifier === id) return t; return null; };
   const moveHeld = () => !!(TCH.move && !TCH.move.hud && !TCH.move.pinch);
@@ -245,7 +266,7 @@ if (TCH.on) (function () {
   // ---------- 每帧：按钮状态 ----------
   function tick() {
     const on = !!(G && G.map && $('title').classList.contains('hidden'));
-    if (on !== TCH.shown) { pad.style.display = on ? '' : 'none'; TCH.shown = on; if (!on) { TCH.cast = TCH.move = TCH.pinch = null; TCH.atk = false; } }
+    if (on !== TCH.shown) { pad.style.display = on ? '' : 'none'; TCH.shown = on; if (!on) { TCH.cast = TCH.move = TCH.pinch = TCH.joy = null; TCH.atk = false; tJoy.classList.remove('on'); tKnob.style.transform = ''; } }
     if (on && G.p) {
       const p = G.p, id = p.rskill, sk = id && SKILLS[id], l = id ? skLvl(id) : 0, key = id + '|' + l;
       if (key !== TCH.key) {

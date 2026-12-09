@@ -745,6 +745,7 @@ function moveMobToward(m, tg, sp) {
 function updateMob(m, dt) {
   if (m.flash > 0) m.flash -= dt;
   if (m.swing > 0) m.swing -= dt;
+  if (m.hitQ) { if (m.stunT > 0) { m.hitQ = null; m.swing = 0; } else if ((m.hitQ.t -= dt) <= 0) { const q = m.hitQ; m.hitQ = null; q.fn(); } }
   if (m.slowT > 0) m.slowT -= dt;
   if (m.ampT > 0) m.ampT -= dt;
   if (m.poison) {
@@ -782,7 +783,7 @@ function updateMob(m, dt) {
       } else if (m.atkT <= 0) {
         m.face = Math.atan2(tg.y - m.y, tg.x - m.x);
         if (m.ai === 'exploder') { mobExplode(m); return; }
-        mobMelee(m, tg, 1); m.atkT = m.atkCd * rnd(0.85, 1.15); m.swing = 0.22;
+        mobStrike(m, tg, 1); m.atkT = m.atkCd * rnd(0.85, 1.15);
       }
       break;
     case 'leaper':
@@ -790,13 +791,13 @@ function updateMob(m, dt) {
       if (d > range) {
         if (m.leapCd <= 0 && d > 95 && d < 340 && los(m, tg)) mobLeapStart(m, tg);
         else moveMobToward(m, tg, sp);
-      } else if (m.atkT <= 0) { m.face = Math.atan2(tg.y - m.y, tg.x - m.x); mobMelee(m, tg, 1); m.atkT = m.atkCd * rnd(0.85, 1.15); m.swing = 0.22; }
+      } else if (m.atkT <= 0) { m.face = Math.atan2(tg.y - m.y, tg.x - m.x); mobStrike(m, tg, 1); m.atkT = m.atkCd * rnd(0.85, 1.15); }
       break;
     case 'stalker':
       if (d > range) moveMobToward(m, tg, sp * (m.hidden ? 1.15 : 1));
       else if (m.atkT <= 0) {
         m.face = Math.atan2(tg.y - m.y, tg.x - m.x);
-        const amb = m.hidden; mobMelee(m, tg, amb ? 1.6 : 1); m.atkT = m.atkCd * rnd(0.85, 1.15); m.swing = 0.22;
+        const amb = m.hidden; mobStrike(m, tg, amb ? 1.6 : 1); m.atkT = m.atkCd * rnd(0.85, 1.15);
         m.revealT = Math.max(m.revealT || 0, 2.5);
         if (amb) { m.revealT = 3.5; floatText(m.x, m.y - m.r - 14, '伏击！', '#ff8060'); for (let i = 0; i < 8; i++) G.fx.push({ type: 'puff', x: m.x, y: m.y, vx: rnd(-90, 90), vy: rnd(-90, 90), t: 0.4, life: 0.4, c: m.c }); }
       }
@@ -807,7 +808,7 @@ function updateMob(m, dt) {
       if (m.ai === 'reviver') mobRevive(m, dt);
       if (!sees || d > 340) moveMobToward(m, tg, sp);
       else if (d < 130 && tg === G.p) { const a = Math.atan2(m.y - tg.y, m.x - tg.x); moveEnt(m, Math.cos(a) * sp * 0.7, Math.sin(a) * sp * 0.7); }
-      if (sees && m.atkT <= 0) { mobShoot(m, tg); m.atkT = m.atkCd * rnd(0.8, 1.2); m.swing = 0.2; }
+      if (sees && m.atkT <= 0) { m.face = Math.atan2(tg.y - m.y, tg.x - m.x); mobWind(m, 0.36, () => { if (!(tg.dead || tg.hp <= 0)) { mobShoot(m, tg); m.hitN = (m.hitN || 0) + 1; } }); m.atkT = m.atkCd * rnd(0.8, 1.2); }
       break;
     }
     case 'boss': updateBoss(m, tg, d, dt, sp); break;
@@ -838,7 +839,7 @@ function mobSummon(m, sees, dt) {
   m.sumT = rnd(7, 9);
   const alive = G.mobs.filter(o => !o.dead && o.summoner === m.id).length; if (alive >= 3) return;
   const M = MONSTERS[m.kind];
-  G.fx.push({ type: 'ring', x: m.x, y: m.y, r: 6, maxR: 50, t: 0.5, life: 0.5, c: M.proj || '#c0a0ff', w: 3 }); m.swing = 0.3;
+  G.fx.push({ type: 'ring', x: m.x, y: m.y, r: 6, maxR: 50, t: 0.5, life: 0.5, c: M.proj || '#c0a0ff', w: 3 }); m.swing = 0.3; m.swingMax = 0;
   for (let i = 0; i < Math.min(2, 3 - alive); i++) {
     const a = rnd(0, 6.28); let x = m.x + Math.cos(a) * 34, y = m.y + Math.sin(a) * 34; if (blocked(x, y, 10)) { x = m.x; y = m.y; }
     const s = spawnMob(M.summon, x, y, m.lvl, 0); s.state = 'chase'; s.noLoot = true; s.xp = Math.round(s.xp * 0.25); s.summoner = m.id;
@@ -852,13 +853,23 @@ function mobRevive(m, dt) {
   let best = null, bd = 300;
   for (const c of G.corpses) { const C = MONSTERS[c.kind]; if (!C || C.ai === 'boss' || c.elite >= 2 || c.raised || C.ai === 'reviver') continue; const d = dist(m, c); if (d < bd && los(m, c)) { bd = d; best = c; } }
   if (!best) { m.revT = 1; return; }
-  m.revT = rnd(5, 6.5); m.revs = (m.revs || 0) + 1; m.swing = 0.3; m.face = Math.atan2(best.y - m.y, best.x - m.x);
+  m.revT = rnd(5, 6.5); m.revs = (m.revs || 0) + 1; m.swing = 0.3; m.swingMax = 0; m.face = Math.atan2(best.y - m.y, best.x - m.x);
   G.corpses.splice(G.corpses.indexOf(best), 1);
   const r = spawnMob(best.kind, best.x, best.y, m.lvl, 0); r.hp = Math.round(r.maxhp * 0.6); r.state = 'chase'; r.noLoot = true; r.xp = Math.round(r.xp * 0.3);
   const c = MONSTERS[m.kind].proj || '#80ff80';
   G.fx.push({ type: 'ring', x: best.x, y: best.y, r: 4, maxR: 34, t: 0.5, life: 0.5, c, w: 4 });
   for (let k = 0; k < 10; k++) G.fx.push({ type: 'puff', x: best.x + rnd(-8, 8), y: best.y + rnd(-8, 8), vx: rnd(-20, 20), vy: rnd(-90, -30), t: 0.7, life: 0.7, c });
   floatText(best.x, best.y - 24, '复生', c);
+}
+// 怪物出手：先播放蓄力动作，到动作中点（武器砍中 / 箭离弦）才结算；蓄力中被眩晕会打断
+function mobWind(m, T, fn) { m.swing = m.swingMax = T; m.hitQ = { t: T * 0.5, fn }; }
+function mobStrike(m, tg, mul) {
+  mobWind(m, m.ai === 'boss' ? 0.44 : 0.36, () => {
+    if (tg.dead || tg.hp <= 0) return;
+    m.hitN = (m.hitN || 0) + 1;
+    if (dist(m, tg) > m.r + tg.r + 34) return; // 被躲开了
+    mobMelee(m, tg, mul);
+  });
 }
 function mobMelee(m, tg, mul) {
   const o = mobDmgObj(m, mul);
@@ -970,7 +981,7 @@ function updateBoss(m, tg, d, dt, sp) {
   }
   const range = m.r + tg.r + 10;
   if (d > range) moveMobToward(m, tg, sp * (enraged ? 1.25 : 1));
-  else if (m.atkT <= 0) { m.face = Math.atan2(tg.y - m.y, tg.x - m.x); mobMelee(m, tg, 1); m.atkT = m.atkCd; m.swing = 0.25; }
+  else if (m.atkT <= 0) { m.face = Math.atan2(tg.y - m.y, tg.x - m.x); mobStrike(m, tg, 1); m.atkT = m.atkCd; }
 }
 
 // ================= 伤害结算 =================
@@ -1199,17 +1210,23 @@ function performAttack(sk, l, m, tx, ty) {
   if (sk && sk.edmg) extra[sk.elem] = skEdmg(sk, l);
   const critB = sk && sk.crit ? sk.crit[0] + sk.crit[1] * (l - 1) : 0;
   const ax = m ? m.x : tx, ay = m ? m.y : ty;
-  p.face = Math.atan2(ay - p.y, ax - p.x); p.swing = 0.22;
+  p.face = Math.atan2(ay - p.y, ax - p.x); p.swing = p.swingMax = 0.22;
   if (d.ranged) {
-    addProj({ x: p.x, y: p.y, a: p.face, speed: 620, side: 'p', dmg: weaponHit(wMul, extra, critB), r: 4, color: sk && sk.elem ? ELEM[sk.elem].c : '#e8e0d0', life: 1.3, kind: 'arrow', ar: true, stun: sk && sk.stun });
+    const W = clamp(d.atkInterval * 0.45, 0.08, 0.2); p.swing = p.swingMax = W * 2;
+    (p.shotQ || (p.shotQ = [])).push({ t: W, m, map: G.map, pr: { x: p.x, y: p.y, a: p.face, speed: 620, side: 'p', dmg: weaponHit(wMul, extra, critB), r: 4, color: sk && sk.elem ? ELEM[sk.elem].c : '#e8e0d0', life: 1.3, kind: 'arrow', ar: true, stun: sk && sk.stun } });
   } else {
     if (!m) return;
+    const T = clamp(d.atkInterval * 0.8, 0.2, 0.42); p.swing = p.swingMax = T;
+    (p.shotQ || (p.shotQ = [])).push({ t: T * 0.5, map: G.map, fn: () => {
+    if (m.dead || dist(p, m) > p.r + m.r + 46) return;
+    p.hitN = (p.hitN || 0) + 1;
     const ar = d.ar * (1 + ((sk && sk.arPct) || 0) / 100);
     if (rollHit(ar, m.def, p.lvl, m.lvl)) {
       hurtMob(m, weaponHit(wMul, extra, critB), { stun: sk && sk.stun, chill: sk && sk.chill });
       G.fx.push({ type: 'slash', x: m.x, y: m.y, a: p.face, t: 0.18, life: 0.18, c: sk && sk.elem ? ELEM[sk.elem].c : '#fff' });
       if (sk && sk.splash) { const sw = wMul * 0.5, sx = {}; for (const k in extra) sx[k] = extra[k] * 0.5; for (const o of G.mobs) if (o !== m && !o.dead && Math.hypot(o.x - m.x, o.y - m.y) < sk.splash + o.r) hurtMob(o, weaponHit(sw, sx), { chill: sk.chill }); G.fx.push({ type: 'ring', x: m.x, y: m.y, r: 8, maxR: sk.splash, t: 0.2, life: 0.2, c: sk.elem ? ELEM[sk.elem].c : '#ffe0c0', w: 3 }); }
     } else floatText(m.x, m.y - m.r - 6, '未命中', '#999');
+    } });
   }
 }
 function payMana(sk, l) {
@@ -1225,7 +1242,7 @@ function castSkill(id, tx, ty, target) {
   if (!payMana(sk, l)) return false;
   if (sk.cd) p.cd[id] = sk.cd;
   if (target) { tx = target.x; ty = target.y; }
-  const a = Math.atan2(ty - p.y, tx - p.x); p.face = a; p.castAnim = 0.25;
+  const a = Math.atan2(ty - p.y, tx - p.x); p.face = a; p.castAnim = p.castMax = clamp(p.d.castInterval * 0.9, 0.25, 0.42);
   if (sk.type !== 'attack' && !(sk.type === 'proj' && sk.weapon)) G.fx.push({ type: 'cast', x: p.x, y: p.y, tx, ty, c: sk.color || (sk.elem ? ELEM[sk.elem].c : '#a0c0ff'), elem: sk.elem, skt: sk.type, t: 0.6, life: 0.6 });
   switch (sk.type) {
     case 'attack': performAttack(sk, l, target, tx, ty); break;
@@ -1355,9 +1372,15 @@ function spawnAlly(kind, l, tx, ty, sk, here) {
   G.fx.push({ type: 'summon', x, y, kind, t: 0.6, life: 0.6 });
   G.fx.push({ type: 'ring', x, y, r: 5, maxR: 35, t: 0.4, life: 0.4, c: '#c0a0ff' });
 }
+function allyRetarget(a) {
+  let best = null, bd = 1e9;
+  for (const o of G.mobs) { if (o.dead || o.hidden) continue; const d = dist(a, o); const ok = a.ranged ? d < a.ranged && los(a, o) : d <= a.r + o.r + 40; if (ok && d < bd) { bd = d; best = o; } }
+  if (best) a.tg = best; return best;
+}
 function updateAlly(a, dt) {
   const p = G.p;
-  a.atkT -= dt; if (a.swing > 0) a.swing -= dt; if (a.flash > 0) a.flash -= dt;
+  a.atkT -= dt; if (a.swing > 0) a.swing -= dt; if (a.castAnim > 0) a.castAnim -= dt; if (a.flash > 0) a.flash -= dt;
+  if (a.hitQ && (a.hitQ.t -= dt) <= 0) { const q = a.hitQ; a.hitQ = null; q.fn(); } // 出手瞬间才结算
   a.retarget = (a.retarget || 0) - dt;
   a.hp = Math.min(a.maxhp, a.hp + a.maxhp * 0.015 * dt);
   if (!a.tg || a.tg.dead || dist(a.tg, p) > 640 || (a.retarget <= 0 && dist(a, a.tg) > 160)) {
@@ -1378,7 +1401,7 @@ function updateAlly(a, dt) {
   if (a.merc) mercSkillTick(a, dt);
   if (a.whirlT > 0) return;
   if (a.tg) {
-    const m = a.tg; const d = dist(a, m);
+    let m = a.tg; const d = dist(a, m);
     const inRange = a.ranged ? d < a.ranged && los(a, m) : d <= a.r + m.r + 14;
     if (!inRange) {
       const sp = a.spd * dt * (d > 140 ? 1.7 : 1);
@@ -1392,18 +1415,21 @@ function updateAlly(a, dt) {
         else if (!moveEnt(a, dx * sp, dy * sp)) { const f = flowDir(a); if (f) moveEnt(a, f[0] * sp, f[1] * sp); }
       }
       a.walk += sp;
-    } else if (a.atkT <= 0) {
-      a.atkT = a.atkCd / (a.frenzyT > 0 ? 1.6 : 1); a.swing = 0.2; a.face = Math.atan2(m.y - a.y, m.x - a.x);
+    } else if (a.atkT <= 0 && !a.hitQ) {
+      a.atkT = a.atkCd / (a.frenzyT > 0 ? 1.6 : 1); a.face = Math.atan2(m.y - a.y, m.x - a.x);
+      const T = Math.min(0.34, Math.max(0.2, a.atkT * 0.6)); a.swing = a.swingMax = T;
       const mm = a.merc ? 1 : 1 + (p.d.minionDmg || 0) / 100;
       const dmg = a.mirror ? weaponHit((a.wm || 0.7) * mm) : { phys: a.dmgB * mm * rnd(0.8, 1.2) };
+      a.hitQ = { t: T * 0.5, fn: () => { if (m.dead) { m = allyRetarget(a); if (!m) return; } // 目标已被别人打死：改打附近的敌人
       if (a.ranged) {
-        const e = a.elemPick || a.pElem || 'magic', ang = Math.atan2(m.y - a.y, m.x - a.x), arrow = a.pKind === 'arrow';
+        const e = a.elemPick || a.pElem || 'magic', ang = Math.atan2(m.y - a.y, m.x - a.x); a.face = ang; const arrow = a.pKind === 'arrow';
         addProj({ x: a.x, y: a.y, a: ang, speed: arrow ? 560 : 460, side: 'p', dmg: { [e]: dmg.phys }, r: arrow ? 4 : 6, color: arrow ? '#e8dcc0' : ELEM[e].c, life: 1.2, kind: arrow ? 'arrow' : 'orb', chill: e === 'cold' ? 1.5 : 0, explode: e === 'fire' ? 45 : 0, pierce: e === 'light' ? 2 : 0 });
         G.fx.push({ type: 'mcast', x: a.x, y: a.y, a: ang, c: ELEM[e].c, caster: true, r: a.r, t: 0.25, life: 0.25 });
       } else {
+        if (dist(a, m) > a.r + m.r + 40) return;
         const dealt = hurtMob(m, dmg, { noLeech: true }); const lsx = (a.ls || 0) + (a.frenzyT > 0 ? 10 : 0); if (lsx && dealt > 0) a.hp = Math.min(a.maxhp, a.hp + dealt * lsx / 100);
         if (a.splash) { for (const o of G.mobs) if (o !== m && !o.dead && Math.hypot(o.x - m.x, o.y - m.y) < a.splash + o.r) hurtMob(o, { phys: dmg.phys * 0.6 }, { noLeech: true }); G.fx.push({ type: 'ring', x: m.x, y: m.y, r: 8, maxR: a.splash, t: 0.25, life: 0.25, c: '#d0b090', w: 4 }); }
-      }
+      } } };
     }
   } else {
     const d = dist(a, p);
@@ -1648,7 +1674,7 @@ function mercSkillTick(a, dt) {
   if (a.guardT > 0) { a.guardT -= dt; if (a.guardT <= 0) a.taunt = 0; }
   if (a.frenzyT > 0) a.frenzyT -= dt;
   if (a.whirlT > 0) {
-    a.whirlT -= dt; a.whirlTick = (a.whirlTick || 0) - dt; a.face += dt * 18; a.swing = 0.2; a.walk += a.spd * dt;
+    a.whirlT -= dt; a.whirlTick = (a.whirlTick || 0) - dt; a.face += dt * 18; a.swing = 0.2; a.swingMax = 0; a.walk += a.spd * dt;
     if (a.tg && !a.tg.dead && dist(a, a.tg) > a.r + a.tg.r + 10) { const d = dist(a, a.tg); moveEnt(a, (a.tg.x - a.x) / d * a.spd * dt * 0.8, (a.tg.y - a.y) / d * a.spd * dt * 0.8); }
     if (a.whirlTick <= 0) { a.whirlTick = 0.25; mercAoe(a, a.x, a.y, 60, () => mercHit(a, a.whirlSk.dmg)); }
     return;
@@ -1656,44 +1682,50 @@ function mercSkillTick(a, dt) {
   if (a.castLock > 0) { a.castLock -= dt; return; }
   const m = a.tg && !a.tg.dead ? a.tg : null, d = m ? dist(a, m) : 1e9;
   const near = (r) => G.mobs.filter(o => !o.dead && !o.hidden && dist(o, a) < r).length;
+  if (a.hitQ) return; // 普通攻击还没出手时不放技能
+  const wind = (fn) => { a.swing = a.swingMax = 0.34; a.hitQ = { t: 0.17, fn }; }; // 技能同样在出手瞬间结算
+  const cast = (fn) => { a.castAnim = a.castMax = 0.5; a.hitQ = { t: 0.15, fn }; }; // 法术：抬手推出的瞬间生效
   for (const S of mercSkills(a.mercType, p.lvl)) {
     if ((a.mcd[S.id] || 0) > 0) continue;
     let used = false;
     switch (S.id) {
       case 'multi': if (m && d < 320 && los(a, m)) {
-        const ang = Math.atan2(m.y - a.y, m.x - a.x);
-        for (let i = -2; i <= 2; i++) addProj({ x: a.x, y: a.y, a: ang + i * 0.16, speed: 560, side: 'p', dmg: mercHit(a, S.dmg), r: 4, color: '#e8dcc0', life: 1.1, kind: 'arrow' });
-        a.face = ang; used = true; } break;
+        a.face = Math.atan2(m.y - a.y, m.x - a.x); wind(() => { if (m.dead) return; const ang = Math.atan2(m.y - a.y, m.x - a.x); a.face = ang;
+        for (let i = -2; i <= 2; i++) addProj({ x: a.x, y: a.y, a: ang + i * 0.16, speed: 560, side: 'p', dmg: mercHit(a, S.dmg), r: 4, color: '#e8dcc0', life: 1.1, kind: 'arrow' }); });
+        used = true; } break;
       case 'freeze': if (m && d < 340 && los(a, m)) {
-        const ang = Math.atan2(m.y - a.y, m.x - a.x);
-        addProj({ x: a.x, y: a.y, a: ang, speed: 600, side: 'p', dmg: { cold: mercHit(a, S.dmg).phys }, r: 6, color: '#a0e8ff', life: 1.2, kind: 'arrow', pierce: 3, chill: 3, stun: 1.5 });
-        a.face = ang; used = true; } break;
+        a.face = Math.atan2(m.y - a.y, m.x - a.x); wind(() => { if (m.dead) return; const ang = Math.atan2(m.y - a.y, m.x - a.x); a.face = ang;
+        addProj({ x: a.x, y: a.y, a: ang, speed: 600, side: 'p', dmg: { cold: mercHit(a, S.dmg).phys }, r: 6, color: '#a0e8ff', life: 1.2, kind: 'arrow', pierce: 3, chill: 3, stun: 1.5 }); });
+        used = true; } break;
       case 'thrust': if (m && d < 130) {
-        const ang = Math.atan2(m.y - a.y, m.x - a.x), L = 130; let hit = 0;
-        for (const o of G.mobs) { if (o.dead) continue; const dx = o.x - a.x, dy = o.y - a.y, t = dx * Math.cos(ang) + dy * Math.sin(ang), off = Math.abs(-dx * Math.sin(ang) + dy * Math.cos(ang)); if (t > 0 && t < L + o.r && off < 22 + o.r) { hurtMob(o, mercHit(a, S.dmg), { noLeech: true }); hit++; } }
-        moveEnt(a, Math.cos(ang) * 30, Math.sin(ang) * 30); a.face = ang; a.swing = 0.25;
-        G.fx.push({ type: 'mcharge', x: a.x, y: a.y, a: ang, c: '#e8d8a0', t: 0.3, life: 0.3 });
-        used = hit > 0 || true; } break;
+        a.face = Math.atan2(m.y - a.y, m.x - a.x);
+        wind(() => { const ang = Math.atan2(m.y - a.y, m.x - a.x), L = 130; a.face = ang;
+        for (const o of G.mobs) { if (o.dead) continue; const dx = o.x - a.x, dy = o.y - a.y, t = dx * Math.cos(ang) + dy * Math.sin(ang), off = Math.abs(-dx * Math.sin(ang) + dy * Math.cos(ang)); if (t > 0 && t < L + o.r && off < 22 + o.r) hurtMob(o, mercHit(a, S.dmg), { noLeech: true }); }
+        moveEnt(a, Math.cos(ang) * 30, Math.sin(ang) * 30);
+        G.fx.push({ type: 'mcharge', x: a.x, y: a.y, a: ang, c: '#e8d8a0', t: 0.3, life: 0.3 }); });
+        used = true; } break;
       case 'taunt': if (near(200) >= 2 || (m && a.hp < a.maxhp * 0.6)) {
         a.guardT = S.dur; a.taunt = 420;
         for (const o of G.mobs) if (!o.dead && dist(o, a) < 420 && o.ai !== 'boss') { if (o.state === 'idle') o.state = 'chase'; }
         G.fx.push({ type: 'ring', x: a.x, y: a.y, r: 10, maxR: 200, t: 0.5, life: 0.5, c: '#ffd060', w: 5 });
         floatText(a.x, a.y - 30, S.n, '#ffd060'); used = true; } break;
       case 'nova': if (near(140) >= 1) {
-        const c = ELEM[a.pElem && a.pElem !== 'phys' ? a.pElem : 'magic'].c;
+        cast(() => { const c = ELEM[a.pElem && a.pElem !== 'phys' ? a.pElem : 'magic'].c;
         G.fx.push({ type: 'ring', x: a.x, y: a.y, r: 10, maxR: 140, t: 0.4, life: 0.4, c, w: 8 });
-        mercAoe(a, a.x, a.y, 140, () => mercElemHit(a, S.dmg), { chill: a.pElem === 'cold' ? 2 : 0 }); a.castLock = 0.3; used = true; } break;
+        mercAoe(a, a.x, a.y, 140, () => mercElemHit(a, S.dmg), { chill: a.pElem === 'cold' ? 2 : 0 }); }); a.castLock = 0.3; used = true; } break;
       case 'meteor': if (m && d < 360 && los(a, m)) {
+        a.face = Math.atan2(m.y - a.y, m.x - a.x); let tx = m.x, ty = m.y;
+        cast(() => { if (!m.dead) { tx = m.x; ty = m.y; a.face = Math.atan2(ty - a.y, tx - a.x); }
         const c = ELEM[a.pElem && a.pElem !== 'phys' ? a.pElem : 'magic'].c, dm = mercElemHit(a, S.dmg);
-        G.delayed.push({ t: 0.7, x: m.x, y: m.y, r: 85, side: 'p', dmg: dm, kind: 'nova', c });
-        G.fx.push({ type: 'ring', x: m.x, y: m.y, r: 85, maxR: 85, t: 0.7, life: 0.7, c, w: 2 });
-        a.castLock = 0.4; a.face = Math.atan2(m.y - a.y, m.x - a.x); used = true; } break;
+        G.delayed.push({ t: 0.7, x: tx, y: ty, r: 85, side: 'p', dmg: dm, kind: 'nova', c });
+        G.fx.push({ type: 'ring', x: tx, y: ty, r: 85, maxR: 85, t: 0.7, life: 0.7, c, w: 2 }); });
+        a.castLock = 0.4; used = true; } break;
       case 'whirl': if (near(90) >= 2 || (m && d < 80 && m.elite)) { a.whirlT = 1.5; a.whirlTick = 0; a.whirlSk = S; floatText(a.x, a.y - 30, S.n, '#ff9060'); used = true; } break;
       case 'frenzy': if (m && d < 120) { a.frenzyT = S.dur; G.fx.push({ type: 'ring', x: a.x, y: a.y, r: 6, maxR: 50, t: 0.4, life: 0.4, c: '#ff3030', w: 4 }); floatText(a.x, a.y - 30, S.n, '#ff5040'); used = true; } break;
       case 'slam': if (near(110) >= 1) {
-        G.fx.push({ type: 'boom', x: a.x, y: a.y, r: 110, t: 0.4, life: 0.4, c: '#c0a070' });
+        wind(() => { G.fx.push({ type: 'boom', x: a.x, y: a.y, r: 110, t: 0.4, life: 0.4, c: '#c0a070' });
         for (let i = 0; i < 12; i++) G.fx.push({ type: 'puff', x: a.x, y: a.y, vx: rnd(-200, 200), vy: rnd(-200, 200), t: 0.5, life: 0.5, c: '#7a6a50' });
-        mercAoe(a, a.x, a.y, 110, () => mercHit(a, S.dmg), { stun: 1 }); a.swing = 0.3; a.castLock = 0.35; used = true; } break;
+        mercAoe(a, a.x, a.y, 110, () => mercHit(a, S.dmg), { stun: 1 }); }); a.swing = a.swingMax = 0.4; a.hitQ.t = 0.2; a.castLock = 0.45; used = true; } break;
       case 'warcry': if (a.hp < a.maxhp * 0.5 || (!p.dead && p.hp < p.d.maxLife * 0.5)) {
         a.hp = Math.min(a.maxhp, a.hp + a.maxhp * 0.3); if (!p.dead) p.hp = Math.min(p.d.maxLife, p.hp + p.d.maxLife * 0.15);
         G.fx.push({ type: 'ring', x: a.x, y: a.y, r: 10, maxR: 160, t: 0.5, life: 0.5, c: '#60ff80', w: 5 });

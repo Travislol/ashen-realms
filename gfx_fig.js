@@ -156,20 +156,85 @@ function armPose(L, s) {
   let f1 = 0.12 - sw * 0.5, f2 = 0.4 + Math.max(0, -sw) * 0.3, b1 = 0.1 + sw * 0.5, b2 = 0.35, wOff = 1.9;
   const w = L.weapon;
   if (L.zombie) { f1 = 1.35 + Math.sin(s.t * 3) * 0.06; f2 = 0.12; b1 = 1.25 + Math.sin(s.t * 3 + 1) * 0.06; b2 = 0.12; }
-  if (w === 'bow') { f1 = 1.4; f2 = 0.08; b1 = 1.2; b2 = -0.9; }
+  if (w === 'bow') { f1 = 1.4; f2 = 0.08; b1 = BOW_A[0]; b2 = bowArm(BOW_A[0], BOW_A[1], BOW_A[2])[1]; }
   if (w === 'staff' || w === 'spear') { f1 = 0.45; f2 = 1.05; wOff = 2.9; }
   if (w === 'great') { f1 = 0.55; f2 = 0.9; wOff = 2.5; }
   if (L.shield) { b1 = 0.85; b2 = 0.75; }
   if (s.atk > 0) {
     const k = 1 - s.atk;
-    if (w === 'bow') { b2 = -0.9 - Math.sin(k * Math.PI) * 0.75; }
-    else if (w === 'staff' || w === 'wand' || w === 'spear') { f1 = lerp(0.55, 1.65, Math.sin(k * Math.PI)); f2 = 0.05; wOff = 1.55; }
-    else if (k < 0.35) { const e = k / 0.35; f1 = lerp(0.15, -2.55, e); f2 = lerp(0.3, 0.55, e); wOff = 0.4; }
-    else { const e = (k - 0.35) / 0.65, ee = 1 - (1 - e) * (1 - e); f1 = lerp(-2.55, 1.35, ee); f2 = lerp(0.55, 0.1, ee); wOff = lerp(0.4, 1.15, e); }
+    if (w === 'bow') { const bp = bowPose(k); b1 = bp[0]; b2 = bp[1]; f1 = 1.4 + bp[2]; }
+    else { const P = atkPose(w, k, [f1, f2, wOff], !!L.shield, b1, b2); f1 = P[0]; f2 = P[1]; wOff = P[2]; b1 = P[3]; b2 = P[4]; }
   }
   if (s.hit > 0) { const h = Math.sin(s.hit * Math.PI); f1 -= h * 0.9; f2 += h * 0.5; b1 -= h * 1.1; b2 += h * 0.4; }
-  if (s.cast > 0) { const k = Math.sin((1 - s.cast) * Math.PI); f1 = lerp(f1, 2.1, k); f2 = lerp(f2, 0.15, k); b1 = lerp(b1, 1.75, k); b2 = lerp(b2, 0.3, k); }
+  if (s.cast > 0) { // 施法：快速向前推出，再缓缓收回
+    const e = castEnv(1 - s.cast); f1 = lerp(f1, 1.8, e); f2 = lerp(f2, 0.1, e); b1 = lerp(b1, 1.45, e * 0.9); b2 = lerp(b2, -0.35, e * 0.9);
+    if (w === 'staff' || w === 'spear') wOff = lerp(wOff, 0.6, e); else if (w === 'wand') wOff = lerp(wOff, -0.1, e);
+  }
   return { front: [f1, f2, wOff], back: [b1, b2, 0] };
+}
+// 拉弓动作：k 0→0.5 拉满弓（后手从弦位拉到脸侧），0.5 放箭（手向后甩），之后收回待机姿势
+function bowArm(a1, tx, ty) { // 肘部角度给定，前臂指向目标点
+  const ex = 0.2 + Math.sin(a1) * UAL, ey = SHY + 0.6 + Math.cos(a1) * UAL;
+  return [a1, Math.atan2(tx - ex, ty - ey) - a1];
+}
+const BOW_A = [0.95, 16.6, -40.4], BOW_F = [-1.75, 0.2, -43.8], BOW_K = [-1.9, -3.2, -45.2]; // 搭弦 / 满弓 / 放箭后
+function bowPose(k) {
+  const ease = u => 1 - (1 - u) * (1 - u), mix = (P, Q, e) => bowArm(lerp(P[0], Q[0], e), lerp(P[1], Q[1], e), lerp(P[2], Q[2], e));
+  if (k < 0.5) { const e = ease(k / 0.5), r = mix(BOW_A, BOW_F, e); return [r[0], r[1], e * 0.1]; }
+  if (k < 0.6) { const r = mix(BOW_F, BOW_K, (k - 0.5) / 0.1); return [r[0], r[1], 0.1]; }
+  const e = (k - 0.6) / 0.4, r = mix(BOW_K, BOW_A, e * e * (3 - 2 * e)); return [r[0], r[1], 0.1 * (1 - e)];
+}
+// ---------- 近战攻击动作 ----------
+// 劈砍（剑斧锤等）：0→0.4 高举蓄力，0.4→0.54 猛劈，停顿，0.7 后收回；命中点约 0.5
+// 突刺（匕首 / 法杖 / 魔杖 / 长矛）：0→0.35 回收蓄力，0.35→0.48 刺出，停顿后收回
+const ATK_STAB = { dagger: 1, staff: 1, wand: 1, spear: 1 };
+const WLEN = { sword: 18, great: 28, dagger: 9.5, axe: 18, mace: 16, club: 18, spear: 26, staff: 19, wand: 10 };
+const smst = u => u * u * (3 - 2 * u);
+function castEnv(k) { return k < 0.22 ? smst(k / 0.22) : k < 0.4 ? 1 : 1 - smst((k - 0.4) / 0.6); }
+function atkStrike(k, stab) { // 出手后的力度包络（0→1→0）
+  const a = stab ? 0.33 : 0.38, b = stab ? 0.46 : 0.5;
+  return k < a ? 0 : k < b ? smst((k - a) / (b - a)) : k < 0.7 ? 1 : 1 - smst((k - 0.7) / 0.3);
+}
+function atkPose(w, k, rest, shield, b1, b2) {
+  const stab = !!ATK_STAB[w], mix = (P, Q, e) => [lerp(P[0], Q[0], e), lerp(P[1], Q[1], e), lerp(P[2], Q[2], e)];
+  let c1, c2, k1, k2;
+  if (stab) { c1 = w === 'dagger' ? [0.1, 2.05, -0.55] : [0.5, 1.3, -0.25]; c2 = [1.58, 0.02, 0.02]; k1 = 0.35; k2 = 0.48; }
+  else { c1 = [3.55, 0.8, 0.35]; c2 = [0.9, 0.15, 0.6]; k1 = 0.4; k2 = 0.54; } // 劈砍从头后上方越过头顶向前下方
+  let F;
+  if (k < k1) F = mix(rest, c1, smst(k / k1));
+  else if (k < k2) { const e = (k - k1) / (k2 - k1); F = mix(c1, c2, e * e); }
+  else if (k < 0.7) F = mix(c2, [c2[0] - 0.08, c2[1] + 0.05, c2[2]], (k - k2) / (0.7 - k2));
+  else F = mix([c2[0] - 0.08, c2[1] + 0.05, c2[2]], rest, smst((k - 0.7) / 0.3));
+  const g = shield ? 0 : atkStrike(k, stab); // 没有盾时，副手向后摆保持平衡
+  return [F[0], F[1], F[2], lerp(b1, -0.6, g), lerp(b2, 0.6, g)];
+}
+function atkBody(w, k) { // [前倾, 前冲距离]
+  if (w === 'bow') return [0, 0];
+  const stab = !!ATK_STAB[w], back = stab ? -0.06 : -0.11, fwd = stab ? 0.15 : 0.24, k1 = stab ? 0.35 : 0.4, k2 = stab ? 0.48 : 0.54;
+  const lean = k < k1 ? back * smst(k / k1) : k < k2 ? lerp(back, fwd, (k - k1) / (k2 - k1)) : k < 0.7 ? fwd : fwd * (1 - smst((k - 0.7) / 0.3));
+  return [lean, atkStrike(k, stab) * (stab ? 3.4 : 2.6)];
+}
+// 武器拖影：取最近一小段时间里武器尖端的轨迹
+function atkTrail(L, s) {
+  const w = L.weapon, len = WLEN[w]; if (!len || w === 'bow') return null;
+  const stab = !!ATK_STAB[w], k = 1 - s.atk, a = stab ? 0.35 : 0.4, b = stab ? 0.62 : 0.7;
+  if (k < a + 0.02 || k > b) return null;
+  const k0 = Math.max(a, k - (stab ? 0.12 : 0.2)), pts = [];
+  for (let i = 0; i <= 6; i++) {
+    const kk = lerp(k0, k, i / 6), ap = armPose(L, Object.assign({}, s, { atk: 1 - kk })), J = armJoints(L, ap.front, 1);
+    const wd = ap.front[0] + ap.front[1] + ap.front[2], wx = Math.sin(wd) * VC, wy = Math.cos(wd) + Math.sin(wd) * VS * 0.5, ws = Math.max(0.3, Math.hypot(wx, wy)) / (Math.hypot(wx, wy) || 1);
+    pts.push([J.H[0] + wx * ws * len, J.H[1] + wy * ws * len, J.H[0] + wx * ws * len * (stab ? 0.35 : 0.66), J.H[1] + wy * ws * len * (stab ? 0.35 : 0.66)]);
+  }
+  return { pts, fade: k > b - 0.12 ? (b - k) / 0.12 : 1, c: L.wglow ? (L.wcol || '#fff0c0') : '#fff4e0' };
+}
+function drawWTrail(c, tr) {
+  const P = tr.pts, n = P.length; c.save(); c.globalCompositeOperation = 'lighter';
+  for (let i = 1; i < n; i++) {
+    const A = P[i - 1], B = P[i], al = Math.pow(i / n, 1.6) * 0.5 * tr.fade;
+    c.beginPath(); c.moveTo(A[0], A[1]); c.lineTo(B[0], B[1]); c.lineTo(B[2], B[3]); c.lineTo(A[2], A[3]); c.closePath(); c.fillStyle = col(tr.c, 0, al); c.fill();
+  }
+  c.strokeStyle = col(tr.c, 40, 0.8 * tr.fade); c.lineWidth = 0.8; c.beginPath(); c.moveTo(P[0][0], P[0][1]); for (let i = 1; i < n; i++) c.lineTo(P[i][0], P[i][1]); c.stroke();
+  c.restore();
 }
 function armGeo(L, ang, front) {
   const b = L.bulk || 1, sx = front ? 1.6 * b : -2.8 * b, sy = SHY + 0.6;
@@ -202,14 +267,20 @@ function drawPauldron(c, L, x, y, far) {
 function drawWeapon(c, L, s, hx, hy, ang, k) {
   const w = L.weapon, m = L.wcol || '#b8bcc8';
   c.save(); c.translate(hx, hy);
-  if (w === 'bow') { c.scale(Math.abs(VC) < 0.25 ? (VC < 0 ? -0.25 : 0.25) : VC, 1);
-    const pull = s.atk > 0 ? -Math.sin((1 - s.atk) * Math.PI) * 5.5 : 0;
+  if (w === 'bow') { const bsx = Math.abs(VC) < 0.25 ? (VC < 0 ? -0.25 : 0.25) : VC; c.scale(bsx, 1);
+    const bk = s.atk > 0 ? 1 - s.atk : -1, drawn = bk >= 0 && bk < 0.5 && s._bh;
+    const nx = drawn ? (s._bh[0] - hx) / bsx : -1.8, ny = drawn ? s._bh[1] - hy : 0;
     const bc = L.wcol && L.wcol !== '#b8bcc8' ? shade(L.wcol, -40) : '#6a4420';
     c.beginPath(); c.moveTo(-1.6, -15); c.quadraticCurveTo(1, -14, 2.6, -10); c.quadraticCurveTo(5, -4, 3.6, 0); c.quadraticCurveTo(5, 4, 2.6, 10); c.quadraticCurveTo(1, 14, -1.6, 15);
     c.strokeStyle = 'rgba(0,0,0,0.6)'; c.lineWidth = 2.6; c.stroke(); c.strokeStyle = bc; c.lineWidth = 1.7; c.stroke(); c.strokeStyle = col(bc, 70, 0.6); c.lineWidth = 0.5; c.stroke();
     c.fillStyle = '#2a1a0e'; c.fillRect(2.6, -1.8, 2, 3.6);
-    c.strokeStyle = 'rgba(235,230,215,0.85)'; c.lineWidth = 0.35; c.beginPath(); c.moveTo(-1.6, -15); c.lineTo(-1.8 + pull, 0); c.lineTo(-1.6, 15); c.stroke();
-    if (s.atk > 0) { c.strokeStyle = '#8a6a40'; c.lineWidth = 0.7; c.beginPath(); c.moveTo(-1.8 + pull, 0); c.lineTo(12, 0); c.stroke(); poly(c, [[12, -1], [14.5, 0], [12, 1]], '#d0d0d8'); poly(c, [[-1.8 + pull, 0], [-4 + pull, -1.3], [-3 + pull, 0], [-4 + pull, 1.3]], '#e8e0d0'); }
+    c.strokeStyle = 'rgba(235,230,215,0.85)'; c.lineWidth = 0.35; c.beginPath(); c.moveTo(-1.6, -15); c.lineTo(nx, ny); c.lineTo(-1.6, 15); c.stroke();
+    if (drawn) { // 搭在弦上的箭：从搭箭点穿过弓把
+      const gx = 3.6 - nx, gy = -ny, gl = Math.hypot(gx, gy) || 1, ux = gx / gl, uy = gy / gl, Lr = gl + 5, tx = nx + ux * Lr, ty = ny + uy * Lr;
+      c.strokeStyle = '#8a6a40'; c.lineWidth = 0.7; c.beginPath(); c.moveTo(nx, ny); c.lineTo(tx, ty); c.stroke();
+      poly(c, [[tx - ux * 2.5 - uy, ty - uy * 2.5 + ux], [tx, ty], [tx - ux * 2.5 + uy, ty - uy * 2.5 - ux]], '#d0d0d8');
+      poly(c, [[nx, ny], [nx - ux * 2.2 - uy * 1.3, ny - uy * 2.2 + ux * 1.3], [nx + ux * 1.2, ny + uy * 1.2], [nx - ux * 2.2 + uy * 1.3, ny - uy * 2.2 - ux * 1.3]], '#e8e0d0');
+    }
     c.restore(); return;
   }
   c.rotate(ang); c.scale(Math.max(0.3, k), 1);
@@ -684,7 +755,9 @@ function drawHuman(c, L, s) {
   if (!L.robe && !ghost) { lb = legGeo(L, s, true); lf = legGeo(L, s, false); bob = -(Math.max(lb.fy, lf.fy) + 2.1); }
   else if (s.moving) bob = -Math.abs(Math.cos(s.walk)) * 1;
   if (ghost) c.translate(0, -6 + Math.sin(s.t * 2.5) * 2.2); else c.translate(0, bob);
-  const lean = ((L.lean || 0) + (s.atk > 0 ? Math.sin((1 - s.atk) * Math.PI) * 0.12 : 0) + (s.moving ? 0.05 : 0) - (s.hit > 0 ? Math.sin(s.hit * Math.PI) * 0.6 : 0));
+  const AB = s.atk > 0 ? atkBody(L.weapon, 1 - s.atk) : null;
+  if (AB && AB[1]) c.translate(VC * AB[1], VS * 0.5 * AB[1]);
+  const lean = ((L.lean || 0) + (AB ? AB[0] : 0) + (s.cast > 0 ? castEnv(1 - s.cast) * 0.1 : 0) + (s.moving ? 0.05 : 0) - (s.hit > 0 ? Math.sin(s.hit * Math.PI) * 0.6 : 0));
   const leanRot = lean * VC, leanDrop = lean * Math.abs(VS) * 6;
   const upper = (fn) => { c.save(); c.translate(0, HIP); c.rotate(leanRot); c.translate(0, -HIP + leanDrop * 0.3); fn(); c.restore(); };
   // 腿（总在躯干之前绘制，彼此按深度）
@@ -694,7 +767,7 @@ function drawHuman(c, L, s) {
     for (const l of legs) drawLeg(c, L, l.g, l.r, l.d < -0.2 ? -32 : 0);
   }
   const ap = armPose(L, s);
-  const JR = armJoints(L, ap.front, 1), JL = armJoints(L, ap.back, -1);
+  const JR = armJoints(L, ap.front, 1), JL = armJoints(L, ap.back, -1); s._bh = JL.H;
   const ops = [];
   const add = (d, fn) => ops.push([d, fn]);
   if (L.wings) for (const sd of [-1, 1]) add(DP(-3, sd * 8) - 2, () => drawWing(c, L, s, sd));
@@ -717,13 +790,14 @@ function drawHuman(c, L, s) {
       if (isR && L.weapon) drawWeapon(c, L, s, J.H[0], J.H[1], Math.atan2(wy, wx), Math.hypot(wx, wy));
       drawHand(c, L, J, dk);
       if (!isR && L.shield && shieldV > 0) drawShield(c, L, J.H[0], J.H[1], Math.max(0.28, shieldV), false);
-      if (isR && s.cast > 0) glowDot(c, J.H[0], J.H[1], 10, L.glow || '#a0c0ff', 0.9);
+      if (isR && s.cast > 0) glowDot(c, J.H[0], J.H[1], 6 + castEnv(1 - s.cast) * 9, L.glow || '#a0c0ff', 0.95);
       if (!isR && s.cast > 0) glowDot(c, J.H[0], J.H[1], 7, L.glow || '#a0c0ff', 0.6);
     };
   };
   // 肩甲按肩膀自身深度排序：手臂前伸时整条手臂会排到躯干前，但远侧肩甲仍应在躯干后
   for (const [J, sd] of [[JR, 1], [JL, -1]]) { const pd = DP(0.2, sd * 5.0 * b); if (J.d + 0.3 > 0 && pd < 0 && !skel) { const JB = Object.assign({}, J); J.padSep = true; J.skipUpper = true; add(pd + 0.3, () => drawArm(c, L, s, JB, sd, -40)); } }
   add(JR.d + 0.3, armOp(JR, 1, ap.front, true));
+  if (s.atk > 0 && L.weapon) { const tr = atkTrail(L, s); if (tr) add(JR.d + 0.32, () => drawWTrail(c, tr)); }
   add(JL.d + 0.3, armOp(JL, -1, ap.back, false));
   ops.sort((x, y) => x[0] - y[0]);
   // 上半身前倾；尾巴和长袍不受影响（在 op 内部重置变换）
@@ -835,8 +909,8 @@ function lookKey(L) { if (L._k) return L._k; const k = JSON.stringify(L); try { 
 // 渲染一帧到画布：返回 {c, ax, ay, w, h}
 function renderFig(L, st, sc, opts, out) {
   const t = L.t;
-  const wide = L.wings ? 40 : t === 'beast' ? (L.bear ? 46 : 40) : 32;
-  const up = L.wings ? 98 : L.t === 'ghost' ? 84 : t === 'beast' || t === 'beetle' || t === 'spider' || t === 'scorpion' ? 40 : 76, down = 8;
+  const wide = (L.wings ? 40 : t === 'beast' ? (L.bear ? 46 : 40) : 32) + (st.atk > 0 && t !== 'beast' ? 12 : 0);
+  const up = L.wings ? 98 : L.t === 'ghost' ? 84 : t === 'beast' || t === 'beetle' || t === 'spider' || t === 'scorpion' ? 40 : 76 + (st.atk > 0 ? 22 : 0), down = 8;
   let bw, bh, ax, ay;
   if (opts.lying || opts.fall != null) { const S = Math.ceil(Math.max(wide * 2, up + down) * sc * 1.15); bw = bh = S; ax = S / 2; ay = S * 0.62; }
   else { bw = Math.ceil(wide * 2 * sc); bh = Math.ceil((up + down) * sc); ax = bw / 2; ay = up * sc; }
@@ -899,13 +973,13 @@ function drawFigure(L, st, sx, sy, scale, opts = {}) {
     // 动画帧量化（类似经典 2.5D 的序列帧）
     const P2 = Math.PI * 2;
     const wq = st.moving ? Math.round(((st.walk % P2) + P2) % P2 / P2 * 12) % 12 : -1;
-    const aq = st.atk > 0 ? Math.round(st.atk * 10) : 0, cq = st.cast > 0 ? Math.round(st.cast * 8) : 0;
+    const aq = st.atk > 0 ? Math.round(st.atk * 20) : 0, cq = st.cast > 0 ? Math.round(st.cast * 8) : 0;
     const tq = Math.floor(st.t * 8) % 32;
     const key = lookKey(L) + '|' + sc + '|' + Math.round(st.th / (Math.PI / 4)) + '|' + wq + '|' + aq + '|' + cq + '|' + tq + (opts.lying ? 'L' : '') + (opts.dark ? 'D' : '') + '|h' + (st.hit > 0 ? Math.round(st.hit * 5) : 0) + (opts.fall != null ? '|f' + Math.round(opts.fall * 14) + (opts.fallSide || 1) : '') + (opts.char ? 'C' + Math.round(opts.char * 4) : '') + (opts.frozen ? 'F' + Math.round(opts.frozen * 4) : '') + (opts.rot ? 'R' + Math.round(opts.rot * 4) : '');
     f = FCACHE.get(key);
     if (f) { FCACHE.delete(key); FCACHE.set(key, f); }
     else {
-      const qs = { hit: st.hit > 0 ? Math.round(st.hit * 5) / 5 : 0, th: Math.round(st.th / (Math.PI / 4)) * (Math.PI / 4), left: st.left, back: st.back, moving: st.moving, walk: wq < 0 ? st.walk : wq / 12 * P2, atk: aq / 10, cast: cq / 8, t: tq / 8 };
+      const qs = { hit: st.hit > 0 ? Math.round(st.hit * 5) / 5 : 0, th: Math.round(st.th / (Math.PI / 4)) * (Math.PI / 4), left: st.left, back: st.back, moving: st.moving, walk: wq < 0 ? st.walk : wq / 12 * P2, atk: aq / 20, cast: cq / 8, t: tq / 8 };
       f = renderFig(L, qs, sc, opts.fall != null ? Object.assign({}, opts, { fall: Math.round(opts.fall * 14) / 14, char: opts.char && Math.round(opts.char * 4) / 4, frozen: opts.frozen && Math.round(opts.frozen * 4) / 4, rot: opts.rot && Math.round(opts.rot * 4) / 4 }) : opts, null); FCACHE.set(key, f);
       if (FCACHE.size > 1400) for (const k of FCACHE.keys()) { FCACHE.delete(k); if (FCACHE.size <= 1200) break; }
     }

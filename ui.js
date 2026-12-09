@@ -140,6 +140,10 @@ function updatePlayer(dt) {
   if (changed) { p.buffs = p.buffs.filter(b => b.t > 0); recalc(); }
   for (const k in p.cd) p.cd[k] -= dt;
   p.atkT -= dt; if (p.swing > 0) p.swing -= dt; if (p.castAnim > 0) p.castAnim -= dt;
+  if (p.shotQ && p.shotQ.length) { // 拉满弓后放箭
+    for (const q of p.shotQ) { q.t -= dt; if (q.t > 0 || q.map !== G.map || p.dead) continue; if (q.fn) { q.fn(); continue; } p.hitN = (p.hitN || 0) + 1; const pr = q.pr; pr.x = p.x; pr.y = p.y; if (q.m && !q.m.dead) { pr.a = Math.atan2(q.m.y - p.y, q.m.x - p.x); p.face = pr.a; } addProj(pr); }
+    p.shotQ = p.shotQ.filter(q => q.t > 0 && q.map === G.map);
+  }
   if (p.stunT > 0) { p.stunT -= dt; return; }
   // 位移技能
   if (p.dash) {
@@ -173,9 +177,11 @@ function updatePlayer(dt) {
   // WASD 直接移动
   let mx = 0, my = 0;
   if (keys.KeyW) my--; if (keys.KeyS) my++; if (keys.KeyA) mx--; if (keys.KeyD) mx++;
+  let jk = 1; // 触屏摇杆：屏幕方向，力度控制速度
+  if (!mx && !my && typeof TCH !== 'undefined' && TCH.joy && TCH.joy.m > 0.18) { mx = TCH.joy.jx; my = TCH.joy.jy; jk = Math.min(1, 0.35 + TCH.joy.m); }
   { const wx = my + mx / 2, wy = my - mx / 2; mx = wx; my = wy; }
   if (mx || my) {
-    const L = Math.hypot(mx, my); const sp = d.speed * (p.slowT > 0 ? 0.6 : 1) * dt;
+    const L = Math.hypot(mx, my); const sp = d.speed * (p.slowT > 0 ? 0.6 : 1) * dt * jk;
     if (p.act && (p.act.k === 'move' || p.act.k === 'interact' || p.act.k === 'pickup')) p.act = null;
     p.path = null;
     moveEnt(p, (mx / L) * sp, (my / L) * sp); p.face = Math.atan2(my, mx); p.walkT += dt;

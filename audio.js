@@ -261,7 +261,7 @@ function audioTick() {
   for (const c of G.corpses) if (!AUD.seen.has(c)) { AUD.seen.add(c); sfx('death', c.x, c.y, { bone: c.shape === 'skeleton', big: c.elite >= 2 }); }
   for (const gi of G.items) if (!AUD.seen.has(gi)) { AUD.seen.add(gi); if (gi.it) sfx('drop', gi.x, gi.y, { rar: gi.it.rarity, gem: gi.it.kind === 'gem' }); else if (gi.gold) sfx('coin', gi.x, gi.y, { v: 0.4 }); else sfx('drop', gi.x, gi.y); }
   // 玩家状态
-  if (p.swing > 0.18 && !(P.swing > 0.18)) sfx(p.d.ranged ? 'whoosh' : 'swing', null, null, { v: p.d.ranged ? 0.25 : 0.7 });
+  if ((p.hitN || 0) !== (P.hitN || 0)) sfx(p.d.ranged ? 'whoosh' : 'swing', null, null, { v: p.d.ranged ? 0.25 : 0.7 }); P.hitN = p.hitN || 0;
   P.swing = p.swing;
   if (p.castAnim > 0.2 && !(P.cast > 0.2)) { const sk = SKILLS[p.rskill]; if (sk) sfx(sk.type === 'buff' ? 'buff' : sk.type === 'summon' ? 'summon' : sk.type === 'teleport' ? 'magic' : 'cast', null, null, { v: 0.5 }); }
   P.cast = p.castAnim;
@@ -280,7 +280,7 @@ function audioTick() {
   // 物件
   for (const o of G.objs) { const was = AUD.used.get(o); if (was === false && o.used) sfx(o.type === 'chest' ? 'chest' : 'shrine', o.x, o.y); AUD.used.set(o, !!o.used); }
   // 怪物攻击挥动
-  for (const m of G.mobs) { if (m.swing > 0.18 && !(m._as > 0.18) && (m.ai === 'melee' || m.ai === 'boss' || m.ai === 'charger')) sfx('mswing', m.x, m.y, { v: 0.5 }); m._as = m.swing; }
+  for (const m of G.mobs) { if ((m.hitN || 0) !== (m._hn || 0) && (m.ai !== 'ranged' && m.ai !== 'caster' && m.ai !== 'summoner' && m.ai !== 'reviver')) sfx('mswing', m.x, m.y, { v: 0.5 }); m._hn = m.hitN || 0; }
 }
 // 界面点击音
 document.addEventListener('click', e => { if (e.target.closest && e.target.closest('.btn,.plus,[data-act],[data-loc],.ccard')) { if (e.target.closest('[data-loc]')) sfx('equip', null, null, { v: 0.5 }); else sfx('click'); } }, true);

@@ -183,9 +183,13 @@ canvas{display:block;cursor:crosshair}
 #tpad .tcast s{position:absolute;left:0;right:0;bottom:0;height:0;background:rgba(0,0,0,.6);z-index:0}
 #tpad .tcast.off{filter:grayscale(1) brightness(.7)}
 #tpad .tcast.nomana b{color:#ff9090}
-#tpad .tatk{width:68px;height:68px;right:122px;bottom:112px}
+#tpad .tatk{width:68px;height:68px;right:134px;bottom:106px}
 #tpad .tatk b{font-size:28px}
-#tpad .ts{width:46px;height:46px;bottom:224px}
+#tpad .ts{width:48px;height:48px;bottom:272px}
+#tJoy{position:absolute;pointer-events:auto;left:34px;bottom:132px;width:132px;height:132px;border-radius:50%}
+#tJoy .jb{position:absolute;inset:0;border-radius:50%;border:2px solid rgba(200,168,96,.55);background:radial-gradient(circle,rgba(40,30,18,.25),rgba(10,7,4,.55) 70%);box-shadow:0 0 0 2px rgba(0,0,0,.5),inset 0 0 18px rgba(0,0,0,.7);opacity:.75}
+#tJoy .jk{position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px 0 0 -29px;border-radius:50%;border:2px solid #8a6a30;background:radial-gradient(circle at 42% 36%,#6a5434,#241a10 75%);box-shadow:0 0 0 2px #000,0 4px 10px rgba(0,0,0,.6);opacity:.85}
+#tJoy.on .jb{opacity:1;border-color:rgba(255,208,96,.8)}#tJoy.on .jk{opacity:1;border-color:#ffd060}
 #tpad .ts b{font-size:17px}#tpad .ts i{font-size:10px;margin-top:0}
 #trot{display:none;position:fixed;inset:0;z-index:100;background:#0a0705;color:#e0c890;font-size:20px;flex-direction:column;align-items:center;justify-content:center;gap:16px;font-family:"Noto Serif SC","Songti SC",serif}
 @media (orientation:portrait){.phone #trot{display:flex}}
@@ -245,7 +249,7 @@ canvas{display:block;cursor:crosshair}
 <div id="help">
   <div class="box">
     <h3 class="tonly">触屏操作</h3>
-    <div class="tonly">· <b>点地面</b>移动，按住拖动持续移动；<b>点敌人</b>攻击；<b>点物品 / 人物 / 传送门</b>拾取或交互；<b>双指捏合</b>缩放画面</div>
+    <div class="tonly">· 左下<b>摇杆</b>控制移动方向（推得越远走得越快）；也可以<b>点地面</b>移动，按住拖动持续移动；<b>点敌人</b>攻击；<b>点物品 / 人物 / 传送门</b>拾取或交互；<b>双指捏合</b>缩放画面</div>
     <div class="tonly">· 右下大按钮<b>施放</b>当前技能：按住连续施放，自动瞄准最近的敌人；按住后<b>拖动</b>可手动指定方向。<b>攻击</b>按钮自动锁定最近的敌人</div>
     <div class="tonly">· 点底部技能格切换当前技能；底部按钮打开角色 / 物品 / 技能 / 任务 / 地图 / 菜单；回城、佣兵、标签按钮在施放按钮上方</div>
     <div class="tonly">· 面板中点一下物品显示详情和操作按钮（装备、出售、存入等），再点一次直接执行默认操作；<b>长按</b>查看技能、属性等说明</div>

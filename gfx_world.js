@@ -60,6 +60,16 @@ function drawGround() {
     } else if (gi.ox != null && !gi.landed) { gi.landed = true; if (gi.it && gi.it.rarity !== 'normal') G.fx.push({ type: 'ring', x: gi.x, y: gi.y, r: 4, maxR: 22, t: 0.3, life: 0.3, c: gi.it.kind === 'gem' ? gemDef(gi.it.gem).c : RAR[gi.it.rarity].c, w: 2 }); }
     const _gx = gi.x, _gy = gi.y; gi.x = rx; gi.y = ry;
     if (flying && gi.it) { ctx.save(); ctx.translate(gi.x, gi.y); ctx.rotate(age * 14); ctx.drawImage(itemIconC(gi.it), -9, -9, 18, 18); ctx.restore(); gi.x = _gx; gi.y = _gy; continue; }
+    if (gi.gold && gi.mag) {
+      const h = gi.mag.h || 0, sp = Math.abs(Math.cos(R.t * 22 + gi.x)), cx = gi.x - h, cy = gi.y - h;
+      ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.beginPath(); ctx.ellipse(gi.x, gi.y, 3.5, 3.5, 0, 0, 6.283); ctx.fill();
+      const [qx, qy] = iso(cx, cy), z = R.z, rr = 4.6 * z; // 金币在屏幕坐标里竖着画，绕竖直轴旋转
+      ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = rg(ctx, qx, qy, 0, rr * 2.6, ['rgba(255,200,64,0.55)', 'rgba(255,200,64,0)']); ctx.fillRect(qx - rr * 3, qy - rr * 3, rr * 6, rr * 6); ctx.globalCompositeOperation = 'source-over';
+      ctx.fillStyle = rg(ctx, qx - rr * 0.3, qy - rr * 0.3, 0.3, rr * 1.1, ['#fff6b0', '#e0b030', '#7a5210']); ctx.beginPath(); ctx.ellipse(qx, qy, Math.max(0.9, rr * sp), rr, 0, 0, 6.283); ctx.fill();
+      ctx.strokeStyle = 'rgba(90,60,10,0.85)'; ctx.lineWidth = 0.9; ctx.stroke(); ctx.restore();
+      gi.x = _gx; gi.y = _gy; continue;
+    }
     if (gi.gold) { for (let i = 0; i < 4; i++) { ctx.fillStyle = rg(ctx, gi.x + i * 2 - 3, gi.y + (i % 2) * 2, 0.3, 3, ['#fff2a0', '#d8a830', '#6a4a10']); ctx.beginPath(); ctx.ellipse(gi.x + i * 2.4 - 3, gi.y + (i % 2) * 2.4, 3, 3, 0, 0, 6.283); ctx.fill(); } }
     else if (gi.pot) { ctx.fillStyle = { hp: '#d02020', mp: '#2040e0', rj: '#a020c0' }[gi.pot]; ctx.beginPath(); ctx.arc(gi.x, gi.y, 4.5, 0, 6.283); ctx.fill(); ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.fillRect(gi.x - 2, gi.y - 2, 1.5, 1.5); }
     else {

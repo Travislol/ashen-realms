@@ -24,6 +24,27 @@ function loop(now) {
 }
 requestAnimationFrame(loop);
 
+// 金币自动拾取：落地后玩家靠近就弹起、旋转着飞向玩家，碰到时拾取并闪一下
+const GOLD_MAG_R = 80, GOLD_FLY_T = 0.34;
+function magnetGold(dt) {
+  const p = G.p; if (!p || p.dead) return;
+  for (const gi of G.items) {
+    if (!gi.gold || gi.dead) continue;
+    if (!gi.mag) {
+      if (gi.born == null || R.t - gi.born < 0.42) continue; // 等掉落动画落地
+      if (Math.hypot(gi.x - p.x, gi.y - p.y) > GOLD_MAG_R + p.r) continue;
+      gi.mag = { t: 0, sx: gi.x, sy: gi.y };
+    }
+    const M = gi.mag; M.t += dt;
+    const k = Math.min(1, M.t / GOLD_FLY_T), e = k * k * (3 - 2 * k);
+    gi.x = M.sx + (p.x - M.sx) * e; gi.y = M.sy + (p.y - M.sy) * e; M.h = Math.sin(k * Math.PI) * 20 + k * 14; // 弹起的高度，最后落在玩家腰间
+    if (k >= 1) {
+      pickup(gi);
+      G.fx.push({ type: 'ring', x: p.x, y: p.y, r: 4, maxR: 18, t: 0.25, life: 0.25, c: '#ffd860', w: 2 });
+      G.fx.push({ type: 'spark', x: p.x, y: p.y, t: 0.2, life: 0.2, c: '#ffe070' });
+    }
+  }
+}
 function update(dt) {
   const p = G.p;
   G.time += dt;
@@ -33,6 +54,7 @@ function update(dt) {
   updateHover();
   handleHeld(dt);
   updatePlayer(dt);
+  magnetGold(dt);
   G.cam.x = p.x - VW / 2; G.cam.y = p.y - (VH / 2 - 40);
   updateFlow();
   for (const m of G.mobs) if (!m.dead && Math.abs(m.x - p.x) < 1400 && Math.abs(m.y - p.y) < 1400) updateMob(m, dt);
@@ -275,7 +297,7 @@ function updateHover() {
   G.hoverLabel = null;
   for (const L of G.labels) if (mouse.x >= L.x && mouse.x <= L.x + L.w && mouse.y >= L.y && mouse.y <= L.y + L.h) { G.hoverLabel = L.gi; break; }
   const w = mouseW();
-  if (!G.hoverLabel) for (const gi of G.items) if (Math.hypot(gi.x - w.x, gi.y - w.y) < 16) { G.hoverLabel = gi; break; }
+  if (!G.hoverLabel) for (const gi of G.items) if (!gi.mag && Math.hypot(gi.x - w.x, gi.y - w.y) < 16) { G.hoverLabel = gi; break; }
   G.hoverObj = null;
   for (const o of G.objs) { const [sx, sy] = iso(o.x, o.y); const up = (o.type === 'npc' ? 56 : o.type === 'tp' || o.type === 'bossportal' ? 60 : o.type === 'exit' || o.type === 'back' ? 42 : 30) * R.z; if (Math.abs(mouse.x - sx) < (o.r + 12) * R.z && mouse.y > sy - up && mouse.y < sy + 14 * R.z) { G.hoverObj = o; break; } }
   if (G.hoverLabel) G.hoverMob = null;
@@ -374,8 +396,27 @@ function render() {
   drawMobBars();
   drawTexts();
   drawLabels();
+  drawLowWarn();
   drawHUD();
   try { audioTick(); } catch (e) { console.error(e); }
+}
+// 血量 / 法力过低：画面四周泛红（心跳般脉动，越低越明显、越快）/ 泛蓝（缓慢呼吸）
+function drawLowWarn() {
+  const p = G.p, d = p.d, dt = R.dt || 0.016;
+  const hf = p.dead ? 1 : p.hp / Math.max(1, d.maxLife), mf = p.dead ? 1 : p.mana / Math.max(1, d.maxMana);
+  const th = clamp((0.35 - hf) / 0.25, 0, 1), tm = clamp((0.2 - mf) / 0.12, 0, 1);
+  G.warnH = (G.warnH || 0) + (th - (G.warnH || 0)) * Math.min(1, dt * 4); // 平滑淡入淡出
+  G.warnM = (G.warnM || 0) + (tm - (G.warnM || 0)) * Math.min(1, dt * 4);
+  if (G.warnH < 0.01 && G.warnM < 0.01) return;
+  ctx.save(); ctx.setTransform(1, 0, 0, VH / VW, 0, 0); // 按屏幕比例拉成椭圆
+  const edge = (rgb, a) => { const g = ctx.createRadialGradient(VW / 2, VW / 2, VW * 0.3, VW / 2, VW / 2, VW * 0.7); g.addColorStop(0, 'rgba(' + rgb + ',0)'); g.addColorStop(0.5, 'rgba(' + rgb + ',' + (a * 0.5).toFixed(3) + ')'); g.addColorStop(1, 'rgba(' + rgb + ',' + a.toFixed(3) + ')'); ctx.fillStyle = g; ctx.fillRect(0, 0, VW, VW); };
+  if (G.warnM > 0.01) edge('40,90,255', G.warnM * (0.34 + 0.1 * Math.sin(R.t * 2.2)));
+  if (G.warnH > 0.01) {
+    const rate = 1.1 + G.warnH * 1.1, ph = (R.t * rate) % 1; // 心跳：一强一弱两下
+    const beat = Math.exp(-Math.pow((ph - 0.08) / 0.07, 2)) + 0.6 * Math.exp(-Math.pow((ph - 0.3) / 0.07, 2));
+    edge('215,15,10', G.warnH * (0.3 + 0.2 * G.warnH) * (0.7 + 0.45 * beat));
+  }
+  ctx.restore();
 }
 function mobH(m) { const L = LOOK[m.kind]; return figHeight(L) * (m.r / 12) * R.z * (L.scale || 1); }
 function drawMobBars() {
@@ -446,6 +487,7 @@ function drawLabels() {
   const sorted = G.items.slice().sort((a, b) => (b.x + b.y) - (a.x + a.y));
   for (const gi of sorted) {
     const [sx, sy] = iso(gi.x, gi.y); if (sx < -100 || sy < -50 || sx > VW + 100 || sy > VH + 50) continue;
+    if (gi.mag) continue;
     if (gi.it && gi.it.rarity === 'normal' && !keys.Alt && G.hoverLabel !== gi) continue;
     let txt, c;
     if (gi.gold) { txt = gi.gold + ' 金币'; c = '#ffd700'; }
@@ -840,7 +882,8 @@ function skillsHTML() {
   const p = G.p, T = TREES[p.cls]; const ti = G.ui.skTree || 0;
   let h = head(`技能 · 剩余技能点 <b class="pts">${p.skillPts}</b>`);
   h += '<div class="sktabs">' + T.map(([n, ids], i) => `<button class="sktab ${i === ti ? 'on' : ''}" data-act="sktree" data-arg="${i}">${n}<span>${ids.reduce((a, id) => a + (p.skills[id] || 0), 0)}</span></button>`).join('') + '</div>';
-  h += '<div class="dim" style="margin:5px 0 4px">点击主动技能：设为右键并放入快捷栏 · 鼠标悬停时按 1-6 绑定快捷键 · 被动技能自动生效 · 协同：其他技能的点数提升本技能伤害</div>';
+  h += window.TOUCH ? '<div class="dim" style="margin:5px 0 4px">点主动技能：设为当前技能（右下施放按钮）并放入快捷栏 · 点 + 加点 · 被动技能自动生效 · 协同：其他技能的点数提升本技能伤害</div>'
+    : '<div class="dim" style="margin:5px 0 4px">点击主动技能：设为右键并放入快捷栏 · 鼠标悬停时按 1-6 绑定快捷键 · 被动技能自动生效 · 协同：其他技能的点数提升本技能伤害</div>';
   for (const id of T[ti][1]) {
     const sk = SKILLS[id], base = p.skills[id] || 0, l = skLvl(id), show = Math.max(1, l), pas = sk.type === 'passive';
     const can = p.skillPts > 0 && skillLearnable(id), slot = p.bar ? p.bar.indexOf(id) : -1;

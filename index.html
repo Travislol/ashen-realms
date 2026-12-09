@@ -191,6 +191,36 @@ canvas{display:block;cursor:crosshair}
 #help h3{color:#e0c080;margin:6px 0;font-family:"Songti SC","SimSun",Georgia,serif}
 #help kbd{background:#2a2216;border:1px solid var(--line);padding:0 6px;border-radius:3px;color:#ffd060;font-family:inherit}
 @media (max-width:900px){html:not(.phone) #left{width:calc(100vw - 20px)}html:not(.phone) #inv{width:calc(100vw - 20px);top:auto;bottom:100px}html:not(.phone) .screen h1{font-size:44px;letter-spacing:6px}}
+/* 游戏攻略 */
+#guide{position:fixed;inset:0;z-index:47;background:rgba(0,0,0,.75);display:none;align-items:center;justify-content:center;--c-rw:#e8b84a;--c-set:#3fdc3f;--c-uniq:#c9a35b}#guide.show{display:flex}
+#guide .box{background:var(--stone),#1a150f;box-shadow:inset 0 0 0 1px #8a6a30,inset 0 0 40px #000,0 14px 40px #000;border:1px solid var(--line);width:min(1000px,94vw);height:88vh;display:flex;flex-direction:column;padding:12px 18px;color:var(--txt)}
+.scaled #guide .box{width:min(1000px,calc(var(--lw) * .96));height:calc(var(--lh) * .94)}
+.ghead{display:flex;align-items:center;gap:12px}.ghead h3{margin:0;color:#e0c080;font-family:"Noto Serif SC","Songti SC","SimSun",Georgia,serif;flex:none}
+#guideQ{flex:1;min-width:80px;background:#0e0a07;border:1px solid var(--line);color:#fff;padding:7px 10px;font:inherit;font-size:14px}
+.gtabs{display:flex;gap:4px;flex-wrap:wrap;margin:8px 0 6px;border-bottom:1px solid var(--line);padding-bottom:6px}
+.gtab{background:#221a12;border:1px solid #3a2e1c;color:#c8b890;padding:6px 14px;font:inherit;font-size:14px;cursor:pointer;border-radius:2px}.gtab:hover{border-color:var(--gold)}.gtab.on{border-color:var(--gold2);color:var(--gold2);background:#3a2c14}
+#guideBody{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding-right:6px;user-select:text;-webkit-user-select:text}
+#guideBody::-webkit-scrollbar{width:8px}#guideBody::-webkit-scrollbar-thumb{background:#3a2e1e}
+.gnote{font-size:13px;color:#c8b890;background:rgba(80,60,20,.22);border:1px solid #4a3a20;padding:8px 10px;margin:2px 0 6px;line-height:1.65}.gnote b{color:var(--gold2)}
+.grow{border-bottom:1px solid #2a2216;padding:8px 4px}
+.gh{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.gname{font-size:15px;color:#f0d090}.gname.big{font-size:17px}.gname.rw{color:var(--c-rw)}.gname.set{color:var(--c-set)}.gname.uniq{color:var(--c-uniq)}
+.gmeta{font-size:12px;color:var(--dim)}
+.grunes{margin:5px 0 3px;display:flex;align-items:center;gap:5px;flex-wrap:wrap}.grunes i{color:#6a5a40;font-style:normal;font-size:12px}
+.grune{display:inline-flex;align-items:center;justify-content:center;min-width:26px;height:24px;padding:0 7px;border-radius:12px;border:1px solid var(--rc);color:var(--rc);background:rgba(0,0,0,.55);font-weight:bold;font-size:14px;box-shadow:0 0 6px rgba(0,0,0,.6),inset 0 0 6px rgba(255,255,255,.06)}
+.gstats{display:flex;flex-wrap:wrap;gap:1px 16px;font-size:13px;color:#8fa0ff;margin-top:2px}.gs{white-space:nowrap}
+.gcols{display:grid;grid-template-columns:repeat(3,1fr);gap:4px 14px;margin-top:5px;font-size:13px;color:#8fa0ff}.gcols em{display:block;font-style:normal;color:var(--gold);font-size:12px;margin-bottom:1px}.gcols .gs{display:inline-block;margin-right:10px}
+.ggrade{white-space:nowrap}.ggrade span{color:var(--dim);font-size:11px;display:inline-block;width:46px}
+.gused{font-size:12px;color:#a89060;margin-top:4px}
+.ggem{display:inline-block;width:13px;height:13px;transform:rotate(45deg);background:var(--rc);box-shadow:0 0 6px var(--rc);margin:0 3px}
+.gpieces{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:6px 12px;margin:6px 0}
+.gpiece{background:rgba(0,0,0,.25);padding:5px 8px;border:1px solid #2a2216}.gpiece .gmeta{display:block}
+.gbon em{font-style:normal;color:var(--gold);font-size:12px}.gbonus{display:flex;gap:2px 14px;align-items:baseline;flex-wrap:wrap;font-size:13px;color:#8fa0ff}.gbonus>span:first-child{color:var(--c-set);min-width:36px}
+.gtip{font-size:13px;line-height:1.7;margin-top:2px}
+.touch .konly{display:none}
+/* 手机：面板整体放大（文字、格子、按钮一起变大），提示框文字加大 */
+.phone .panel{zoom:1.15;max-height:calc((var(--lh, 100vh) - 20px) / 1.15)}
+.phone #tip{font-size:15.5px;line-height:1.5;max-width:760px}.phone #tip .tn{font-size:18px}.phone #tip .dim{font-size:13.5px}.phone #tip .gemln{font-size:14px}.phone #tip .tipcol{min-width:250px}.touch #guideQ{font-size:16px}.touch #guideBody{user-select:none;-webkit-user-select:none}
 /* 触屏 */
 .touch body{-webkit-touch-callout:none;-webkit-user-select:none;touch-action:manipulation}
 .touch canvas{touch-action:none}
@@ -262,11 +292,18 @@ canvas{display:block;cursor:crosshair}
     <label class="vol">音乐音量 <input type="range" id="volMusic" min="0" max="100"></label>
     <label class="vol">音效音量 <input type="range" id="volSfx" min="0" max="100"></label>
     <label class="vol">显示伤害数字 <input type="checkbox" id="optDmg" style="width:18px;height:18px"></label>
+    <button id="btnGuide" class="btn big gold">游戏攻略</button>
     <button id="btnKeys" class="btn big">快捷键一览</button>
     <button id="btnHelp" class="btn big">操作说明</button>
     <button id="btnQuit" class="btn big">保存并退出</button>
   </div>
 </div>
+
+<div id="guide"><div class="box">
+  <div class="ghead"><h3>游戏攻略 <span class="dim konly" style="font-size:12px;font-family:inherit">（G 键开关）</span></h3><input id="guideQ" placeholder="搜索：名称、符文、属性……" autocomplete="off"><button id="guideClose" class="btn">关闭</button></div>
+  <div id="guideTabs" class="gtabs"></div>
+  <div id="guideBody"></div><div id="guideEmpty" class="dim center" style="display:none;padding:20px">没有找到相关内容</div>
+</div></div>
 
 <div id="death" class="screen hidden">
   <div class="box">
@@ -289,7 +326,7 @@ canvas{display:block;cursor:crosshair}
     <div><kbd>1</kbd>-<kbd>6</kbd> 切换右键技能　<kbd>Q</kbd> 治疗药水　<kbd>E</kbd> 法力药水　<kbd>R</kbd> 恢复药水</div>
     <div><kbd>I</kbd> 物品栏　<kbd>C</kbd> 角色属性　<kbd>K</kbd> 技能　<kbd>J</kbd> 任务日志　<kbd>Tab</kbd> 大地图</div>
     <div><kbd>O</kbd> 佣兵　<kbd>T</kbd> 开启城镇传送门　<kbd>Alt</kbd> 显示全部地面物品　<kbd>空格</kbd> 关闭面板　<kbd>Esc</kbd> 菜单</div>
-    <div><kbd>N</kbd> 开关伤害数字　<kbd>F1</kbd> / <kbd>?</kbd> 快捷键一览</div>
+    <div><kbd>N</kbd> 开关伤害数字　<kbd>G</kbd> 游戏攻略　<kbd>F1</kbd> / <kbd>?</kbd> 快捷键一览</div>
     <h3>游戏系统</h3>
     <div>· 每升一级获得 5 点属性与 1 点技能点。力量提升近战伤害，敏捷提升远程伤害与命中，体力提升生命，精力提升法力与法术伤害。</div>
     <div>· 物品稀有度：<span style="color:#e6e6e6">普通</span> / <span style="color:#7b8cff">魔法</span> / <span style="color:#ffe066">稀有</span> / <span style="color:#3fdc3f">套装</span> / <span style="color:#c9a35b">暗金</span>。魔法寻获率（MF）提高高级物品掉率。</div>
@@ -329,6 +366,7 @@ canvas{display:block;cursor:crosshair}
       <div><kbd>O</kbd><span>佣兵</span></div>
       <div><kbd>Tab</kbd> / <kbd>M</kbd><span>大地图</span></div>
       <div><kbd>H</kbd><span>操作说明</span></div>
+      <div><kbd>G</kbd><span>游戏攻略</span></div>
       <div><kbd>F1</kbd> / <kbd>?</kbd><span>快捷键一览</span></div>
       <div><kbd>空格</kbd><span>关闭所有面板</span></div>
       <div><kbd>Esc</kbd><span>关闭 / 暂停菜单</span></div>
@@ -356,6 +394,7 @@ canvas{display:block;cursor:crosshair}
 <script src="gfx_dungeon2.js"></script>
 <script src="audio.js"></script>
 <script src="ui.js"></script>
+<script src="guide.js"></script>
 <script src="touch.js"></script>
 </body>
 </html>

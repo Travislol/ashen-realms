@@ -30,7 +30,7 @@ if (TCH.on) (function () {
     tKnob.style.transform = `translate(${dx}px,${dy}px)`;
   }
   tJoy.addEventListener('touchstart', e => {
-    e.preventDefault(); e.stopPropagation(); tSel(null);
+    e.preventDefault(); e.stopPropagation(); tSel(null); closePopups();
     if (!G || !G.map || G.paused || TCH.joy) return;
     const t = e.changedTouches[0], r = tJoy.getBoundingClientRect();
     TCH.joy = { id: t.identifier, cx: r.left + r.width / 2, cy: r.top + r.height / 2, jx: 0, jy: 0, m: 0 };
@@ -113,6 +113,15 @@ if (TCH.on) (function () {
   const _rp = renderPanels;
   renderPanels = function () { TCH.sel = null; $('tip').classList.remove('tact'); _rp(); };
 
+  // 点弹框以外的地方：关闭所有面板（技能、物品、角色、商店等）、大地图和镶嵌模式
+  function closePopups() {
+    if (!G || !G.map) return false;
+    if (!(G.ui.left || G.ui.inv || G.pendingGem != null || G.bigMap)) return false;
+    G.ui.left = null; G.ui.inv = false; G.pendingGem = null; G.bigMap = false; renderPanels(); return true;
+  }
+  // 菜单、操作说明：点框外空白处关闭
+  $('menu').addEventListener('click', e => { if (e.target.id === 'menu' && G && G.paused) toggleMenu(); });
+  $('help').addEventListener('click', e => { if (e.target.id === 'help') $('help').classList.remove('show'); });
   // ---------- 游戏画面上的手指 ----------
   cv.addEventListener('touchstart', e => {
     e.preventDefault(); tSel(null);
@@ -131,6 +140,7 @@ if (TCH.on) (function () {
       mouse.x = t.clientX; mouse.y = t.clientY;
       if (G.p.dead) continue;
       if (hudClick(mouse.x, mouse.y)) { TCH.move.hud = true; continue; }
+      if (closePopups()) { TCH.move.hud = true; continue; } // 有弹框时点空白处：只关闭弹框，不移动
       if (TCH.cast) continue;
       mouse.l = true; mouse.shift = false; _uh(); fuzzyPick(); leftDown();
     }
@@ -158,7 +168,7 @@ if (TCH.on) (function () {
 
   // ---------- 施放 / 攻击按钮 ----------
   tCast.addEventListener('touchstart', e => {
-    e.preventDefault(); e.stopPropagation(); tSel(null);
+    e.preventDefault(); e.stopPropagation(); tSel(null); closePopups();
     if (!live() || TCH.cast) return;
     if (!G.p.rskill || !skLvl(G.p.rskill)) { addMsg('还没有可施放的技能：打开“技能”面板学习，点主动技能设为当前技能', '#aaa'); return; }
     const t = e.changedTouches[0], r = tCast.getBoundingClientRect();
@@ -181,7 +191,7 @@ if (TCH.on) (function () {
   tCast.addEventListener('touchcancel', castEnd, { passive: false });
 
   tAtk.addEventListener('touchstart', e => {
-    e.preventDefault(); e.stopPropagation(); tSel(null);
+    e.preventDefault(); e.stopPropagation(); tSel(null); closePopups();
     if (!live()) return;
     TCH.atk = true; mouse.l = true; tAtk.classList.add('on');
     const m = autoTarget(); if (m) { G.p.act = { k: 'attack', m, hold: true }; G.p.path = null; }

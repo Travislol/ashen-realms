@@ -242,14 +242,21 @@ function drawHUD() {
     ctx.textAlign = 'right'; ctx.fillStyle = '#fff'; ctx.fillText(String(p.pots[k]), x + 36, y0 + 44);
     hudBtn(x, y0 + 6, 38, 40, 'pot', k);
   });
-  const btns = [['角色', 'char'], ['物品', 'inv'], ['技能', 'skills'], ['任务', 'quests'], ['地图', 'map'], ['菜单', 'menu']];
-  const bx0 = x0 + tw + 22;
-  btns.forEach(([n, act], i) => {
-    const x = bx0 + (i % 3) * 50, y = y0 + 4 + Math.floor(i / 3) * 24;
+  const btns = [['角色', 'char', 'C'], ['物品', 'inv', 'I'], ['技能', 'skills', 'K'], ['任务', 'quests', 'J'], ['地图', 'map', 'M'], ['菜单', 'menu', 'Esc']];
+  const tch = !!window.TOUCH, bx0 = x0 + tw + (tch ? 18 : 22);
+  // 手机：按钮更大、不显示快捷键；电脑：右侧显示快捷键
+  const BW = tch ? 60 : 54, BH = tch ? 31 : 19, GX = tch ? 64 : 58, GY = tch ? 35 : 24, by0 = tch ? y0 - 10 : y0 + 4;
+  btns.forEach(([n, act, key], i) => {
+    const x = bx0 + (i % 3) * GX, y = by0 + Math.floor(i / 3) * GY;
     const alert = (act === 'char' && p.statPts > 0) || (act === 'skills' && p.skillPts > 0);
-    stoneFrame(x, y, 44, 19, alert);
-    ctx.font = '12px ' + SERIF; ctx.textAlign = 'center'; ctx.fillStyle = alert ? '#ffe080' : '#d8c8a0'; ctx.fillText(n, x + 22, y + 14);
-    hudBtn(x, y, 44, 19, 'menu', act);
+    stoneFrame(x, y, BW, BH, alert);
+    ctx.textAlign = 'center'; ctx.fillStyle = alert ? '#ffe080' : '#d8c8a0';
+    if (tch) { ctx.font = '15px ' + SERIF; ctx.fillText(n, x + BW / 2, y + BH / 2 + 5.5); }
+    else {
+      ctx.font = '12px ' + SERIF; ctx.fillText(n, x + 18, y + 14);
+      ctx.font = 'bold 9px ' + FONT; ctx.textAlign = 'right'; ctx.fillStyle = alert ? '#ffd060' : '#9a8250'; ctx.fillText(key, x + BW - 4, y + 13);
+    }
+    hudBtn(x, y, BW, BH, 'menu', act);
   });
   // 左上角区域信息
   ctx.textAlign = 'left'; ctx.font = 'bold 16px ' + SERIF;

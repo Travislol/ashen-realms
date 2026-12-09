@@ -362,7 +362,7 @@ function drawMinimap() {
     if (c) dot(o.x, o.y, c, 3);
   }
   for (const gi of G.items) if (gi.it && (gi.it.rarity === 'unique' || gi.it.rarity === 'set')) dot(gi.x, gi.y, RAR[gi.it.rarity].c, 2.4);
-  for (const mm of G.mobs) if (mm.elite >= 2 && m.explored[Math.floor(mm.y / TILE) * m.w + Math.floor(mm.x / TILE)]) dot(mm.x, mm.y, mm.elite === 3 ? '#ff2020' : '#d0a040', 2.6);
+  for (const mm of G.mobs) if (mm.elite && !mm.hidden && m.explored[Math.floor(mm.y / TILE) * m.w + Math.floor(mm.x / TILE)]) dot(mm.x, mm.y, mm.elite === 3 ? '#ff2020' : mm.elite === 2 ? '#e8b840' : '#5878ff', mm.elite === 1 ? 1.8 : 2.6);
   dot(p.x, p.y, '#ffffff', 3);
   ctx.restore(); screenT(ctx);
 }

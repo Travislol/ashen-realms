@@ -419,14 +419,37 @@ function drawLowWarn() {
   ctx.restore();
 }
 function mobH(m) { const L = LOOK[m.kind]; return figHeight(L) * (m.r / 12) * R.z * (L.scale || 1); }
+// 精英头顶图标：勇士 = 蓝色菱形，金色头目 = 金冠，首领 = 红色骷髅
+function eliteIcon(kind, x, y) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(1.35, 1.35); ctx.lineJoin = 'round';
+  const fillOut = (fill) => { ctx.strokeStyle = '#000'; ctx.lineWidth = 2.4; ctx.stroke(); ctx.fillStyle = fill; ctx.fill(); };
+  if (kind === 1) { ctx.beginPath(); ctx.moveTo(0, -5); ctx.lineTo(4, 0); ctx.lineTo(0, 5); ctx.lineTo(-4, 0); ctx.closePath(); fillOut(lg(ctx, 0, -5, 0, 5, ['#c8d8ff', '#5878ff', '#2030a0'])); }
+  else if (kind === 2) { ctx.beginPath(); ctx.moveTo(-6, 4); ctx.lineTo(-6, -2); ctx.lineTo(-3, 1); ctx.lineTo(0, -5); ctx.lineTo(3, 1); ctx.lineTo(6, -2); ctx.lineTo(6, 4); ctx.closePath(); fillOut(lg(ctx, 0, -5, 0, 4, ['#fff4b0', '#f0c040', '#a06810'])); ctx.fillStyle = '#ff4040'; ctx.fillRect(-1, 1, 2, 2); }
+  else { ctx.beginPath(); ctx.arc(0, -1, 5, 0, 6.283); ctx.rect(-3, 2, 6, 3.5); fillOut('#f0e4d0'); ctx.fillStyle = '#c01010'; ctx.beginPath(); ctx.arc(-2, -1, 1.5, 0, 6.283); ctx.arc(2, -1, 1.5, 0, 6.283); ctx.fill(); ctx.fillStyle = '#000'; ctx.fillRect(-1.5, 3, 1, 2); ctx.fillRect(0.5, 3, 1, 2); }
+  ctx.restore();
+}
+const ELITE_COL = { 1: ['#6a8cff', '#2a3a90'], 2: ['#e8b840', '#7a5810'], 3: ['#ff4028', '#801008'] };
 function drawMobBars() {
   for (const m of G.mobs) {
-    if (m === G.hoverMob || (m.hp >= m.maxhp && !m.elite)) continue;
-    const [sx, sy] = iso(m.x, m.y); if (sx < -50 || sx > VW + 50 || sy < -50 || sy > VH + 50) continue;
-    const w = m.elite ? 42 : 28, y = sy - mobH(m) - 10;
-    ctx.fillStyle = 'rgba(0,0,0,.75)'; ctx.fillRect(sx - w / 2 - 1, y - 1, w + 2, 5);
-    ctx.fillStyle = m.elite === 3 ? '#ff3020' : m.elite === 2 ? '#d0a040' : m.elite === 1 ? '#6080ff' : '#c02020';
-    ctx.fillRect(sx - w / 2, y, w * Math.max(0, m.hp / m.maxhp), 3);
+    const el = m.elite;
+    if (m.hidden) continue; // 隐身的潜伏者不暴露
+    if (!el && (m === G.hoverMob || m.hp >= m.maxhp)) continue;
+    const [sx, sy] = iso(m.x, m.y); if (sx < -60 || sx > VW + 60 || sy < -60 || sy > VH + 60) continue;
+    const boss = el === 3, w = boss ? 66 : el === 2 ? 48 : el === 1 ? 40 : 28, bh = boss ? 5 : el ? 4 : 3, y = Math.round(sy - mobH(m) - (boss ? 14 : 10)), x0 = Math.round(sx - w / 2);
+    const f = Math.max(0, m.hp / m.maxhp);
+    if (!el) {
+      ctx.fillStyle = 'rgba(0,0,0,.75)'; ctx.fillRect(x0 - 1, y - 1, w + 2, 5);
+      ctx.fillStyle = '#c02020'; ctx.fillRect(x0, y, w * f, 3); continue;
+    }
+    const [c1, c2] = ELITE_COL[el];
+    ctx.fillStyle = 'rgba(0,0,0,.8)'; ctx.fillRect(x0 - 2, y - 2, w + 4, bh + 4);
+    ctx.strokeStyle = c1; ctx.lineWidth = 1; ctx.strokeRect(x0 - 1.5, y - 1.5, w + 3, bh + 3);
+    ctx.fillStyle = lg(ctx, 0, y, 0, y + bh, [c1, c2]); ctx.fillRect(x0, y, w * f, bh);
+    eliteIcon(el, x0 - 11, y + bh / 2);
+    if (el >= 2 && m !== G.hoverMob) { // 金色头目与首领常显名字
+      ctx.font = 'bold ' + (boss ? 13 : 11) + 'px ' + FONT; ctx.textAlign = 'center'; ctx.lineJoin = 'round';
+      ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.lineWidth = 3; ctx.strokeText(m.n, sx, y - 5); ctx.fillStyle = boss ? '#ff8060' : '#f0c858'; ctx.fillText(m.n, sx, y - 5);
+    }
   }
   for (const a of G.allies) {
     const [sx, sy] = iso(a.x, a.y); const w = 24, y = sy - (a.r / 12) * R.z * (a.kind === 'wolf' || a.kind === 'bear' ? 32 : 56);

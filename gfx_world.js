@@ -25,8 +25,10 @@ function drawGround() {
   drawGroundFx(); groundT(ctx);
   // 精英光环与阴影
   const shadow = (x, y, r) => { ctx.fillStyle = 'rgba(0,0,0,0.42)'; ctx.beginPath(); ctx.ellipse(x + 3, y + 3, r * 1.15, r * 1.15, 0, 0, 6.283); ctx.fill(); };
+  const byId = new Map(); for (const m of G.mobs) if (m.elite) byId.set(m.id, m);
   for (const m of G.mobs) {
     if (m.elite) { const c = m.elite === 1 ? '#5070ff' : m.elite === 2 ? '#e0b040' : '#ff3010'; ctx.globalCompositeOperation = 'lighter'; blot(ctx, m.x, m.y, m.r * 2.2, c, 0.28 + Math.sin(R.t * 4) * 0.06); ctx.globalCompositeOperation = 'source-over'; }
+    if (!m.hidden) eliteRing(m, byId);
     if (m.ampT > 0) { ctx.strokeStyle = 'rgba(220,30,70,0.7)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(m.x, m.y, m.r * 1.5, 0, 6.283); ctx.stroke(); }
     shadow(m.x, m.y, m.r);
   }
@@ -138,6 +140,17 @@ function drawObjUp(o) {
     }
   }
   ctx.restore();
+}
+// 精英脚下的圈：勇士蓝圈；金色头目双层金圈（外圈虚线旋转）；随从细圈；首领红色粗圈
+function eliteRing(m, byId) {
+  const r = m.r, pul = 0.75 + Math.sin(R.t * 4 + m.id) * 0.25;
+  const ring = (rad, col, w, dash, off) => { ctx.strokeStyle = col; ctx.lineWidth = w; if (dash) { ctx.setLineDash(dash); ctx.lineDashOffset = off || 0; } ctx.beginPath(); ctx.arc(m.x, m.y, rad, 0, 6.283); ctx.stroke(); if (dash) ctx.setLineDash([]); };
+  if (m.elite === 1) { ring(r * 1.4, 'rgba(0,0,30,0.55)', 3.2); ring(r * 1.4, 'rgba(110,150,255,' + (0.65 * pul + 0.2).toFixed(2) + ')', 1.6); }
+  else if (m.elite === 2) {
+    ring(r * 1.35, 'rgba(30,18,0,0.6)', 3.4); ring(r * 1.35, 'rgba(255,205,80,' + (0.7 * pul + 0.25).toFixed(2) + ')', 1.8);
+    ring(r * 1.8, 'rgba(255,200,70,0.75)', 1.4, [5, 4], -R.t * 14);
+  } else if (m.elite === 3) { ring(r * 2.25, 'rgba(40,0,0,0.6)', 4); ring(r * 2.25, 'rgba(255,60,30,' + (0.6 * pul + 0.3).toFixed(2) + ')', 2.2); }
+  else if (m.minionOf) { const L = byId.get(m.minionOf); if (L) ring(r * 1.3, L.elite === 3 ? 'rgba(255,80,50,0.45)' : 'rgba(255,200,80,0.45)', 1, [3, 3], R.t * 8); }
 }
 function drawEntity(e, kind) {
   const [sx, sy] = iso(e.x, e.y);

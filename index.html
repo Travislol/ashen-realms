@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" id="vp" content="width=device-width,initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="灰烬国度">
+<script>
+// 触屏设备：开启触屏模式；手机横屏时按 1000+ 像素宽排版再整体缩放，保证界面放得下
+(function () {
+  var q = location.search, T = /[?&]touch=1/.test(q) || (matchMedia('(hover: none) and (pointer: coarse)').matches && !/[?&]touch=0/.test(q));
+  window.TOUCH = T; if (!T) return;
+  var de = document.documentElement; de.classList.add('touch');
+  function fit() {
+    var S = Math.min(screen.width, screen.height), L = Math.max(screen.width, screen.height), vp = document.getElementById('vp');
+    if (S >= 700) return; // 平板：原生尺寸即可
+    de.classList.add('phone');
+    var land = screen.orientation ? /landscape/.test(screen.orientation.type) : Math.abs(window.orientation || 0) === 90;
+    var w = land ? Math.max(1000, Math.min(1300, Math.round(500 * L / S))) : 0;
+    vp.setAttribute('content', w ? 'width=' + w + ',user-scalable=no' : 'width=device-width,initial-scale=1,user-scalable=no');
+  }
+  fit(); addEventListener('orientationchange', function () { setTimeout(fit, 60); });
+  if (screen.orientation) screen.orientation.addEventListener('change', fit);
+})();
+</script>
+<title>灰烬国度</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@600;900&display=swap" rel="stylesheet">
+<style>
+:root{--gold:#c8a860;--gold2:#ffd060;--bg:#120e0a;--panel:#17120d;--line:#5a4828;--txt:#d8ccb0;--dim:#8a7e68;}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#000;color:var(--txt);font-family:"Microsoft YaHei","PingFang SC","Noto Sans SC",sans-serif;overflow:hidden;user-select:none}
+canvas{display:block;cursor:crosshair}
+.hidden{display:none!important}
+.dim{color:var(--dim);font-size:12px}
+.center{text-align:center}
+.bad{color:#ff5050!important}
+.max{color:#ffd060}
+.btn{background:var(--stone2),#2a2218;box-shadow:inset 0 1px 0 rgba(255,230,180,.15),inset 0 -2px 4px rgba(0,0,0,.6);text-shadow:0 1px 1px #000;color:var(--txt);border:1px solid var(--line);padding:6px 12px;font:inherit;font-size:13px;cursor:pointer;border-radius:2px}
+.btn:hover:not(:disabled){border-color:var(--gold);color:#fff}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn.gold{border-color:var(--gold);color:var(--gold2)}
+.btn.big{font-size:17px;padding:10px 26px}
+.btn.del{color:#d07070}
+.row{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+/* 标题 */
+.screen{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(ellipse at 50% 40%,rgba(40,14,6,.25) 0%,rgba(0,0,0,.55) 80%);z-index:30;overflow:auto;padding:20px}
+.screen h1{font-family:"Noto Serif SC","Songti SC","SimSun",Georgia,serif;font-weight:900;font-size:84px;margin:0;letter-spacing:16px;background:linear-gradient(#fff4c8,#e0a848 45%,#8a4a14 75%,#d89040);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 18px rgba(200,60,10,.8)) drop-shadow(0 4px 0 #000)}
+.screen .sub{letter-spacing:12px;color:#8a6a40;margin:6px 0 30px;font-size:14px}
+.screen h2{font-family:"Songti SC","SimSun",Georgia,serif;color:#e0b060;letter-spacing:6px}
+#saveList{width:min(560px,92vw);margin-bottom:20px;max-height:40vh;overflow:auto}
+.save{display:flex;align-items:center;gap:10px;background:var(--stone2),rgba(20,14,10,.85);border:1px solid var(--line);padding:8px 10px;margin:6px 0}
+.save i{width:26px;height:26px;border-radius:50%;flex:none}
+.save .si{flex:1;display:flex;flex-direction:column}
+.save .si span{font-size:12px;color:var(--dim)}
+.foot{margin-top:24px;font-size:12px;color:#6a5a40;text-align:center;line-height:1.8}
+#classList{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px;width:min(1100px,96vw);margin:10px 0 18px}
+.ccard{background:var(--stone),rgba(20,14,10,.9);border:1px solid var(--line);padding:12px;cursor:pointer;text-align:center;transition:.15s}
+.ccard:hover{border-color:var(--gold)}
+.ccard.sel{border-color:var(--gold2);box-shadow:0 0 18px rgba(255,180,60,.35);background:rgba(50,34,16,.95)}
+.cic{width:60px;height:60px;border-radius:50%;margin:0 auto 8px;display:flex;align-items:center;justify-content:center;font-size:28px;color:#fff;text-shadow:0 2px 4px #000}
+.ccard b{font-size:17px;color:#f0d090}
+.cd{font-size:12px;color:var(--txt);margin:6px 0;min-height:32px}
+.cs{font-size:11px;color:var(--dim)}
+.ck{font-size:11px;color:#a89060;margin-top:6px}
+#charName{background:#0e0a07;border:1px solid var(--line);color:#fff;padding:10px;font:inherit;font-size:16px;width:220px}
+/* 面板 */
+.panel{position:fixed;top:10px;background:var(--stone),#1a150f;border:2px solid #4a3a20;box-shadow:inset 0 0 0 1px #8a6a30,inset 0 0 40px rgba(0,0,0,.85),0 0 0 2px #000,0 14px 40px rgba(0,0,0,.85);padding:10px 12px;z-index:10;max-height:calc(100vh - 120px);overflow:auto;font-size:13px}
+.panel::-webkit-scrollbar{width:8px}.panel::-webkit-scrollbar-thumb{background:#3a2e1e}
+#left{left:10px;width:400px}
+#inv{right:10px;width:432px}
+.ph{display:flex;justify-content:space-between;align-items:center;font-family:"Noto Serif SC","Songti SC","SimSun",Georgia,serif;font-weight:600;font-size:18px;color:#e8c880;text-shadow:0 2px 2px #000;border-bottom:1px solid var(--line);padding-bottom:6px;margin-bottom:8px}
+.ph .x{cursor:pointer;color:var(--dim);padding:0 4px}.ph .x:hover{color:#fff}
+.pts{color:var(--gold2)}
+.rwl{margin:4px 0;padding:3px 0;border-bottom:1px dashed #2a2216;font-size:12px;line-height:1.5}
+.sec{color:var(--gold);margin:10px 0 4px;border-bottom:1px solid #2e2416;padding-bottom:2px;font-size:13px}
+.cname{text-align:center;font-size:20px;color:#f0d090;font-family:"Songti SC","SimSun",Georgia,serif}
+.srow{display:flex;align-items:center;gap:8px;padding:3px 0}
+.srow span:first-child{width:50px}.srow b{width:40px;color:#fff}
+.plus{margin-left:auto;background:#3a2e10;border:1px solid var(--gold);color:var(--gold2);width:24px;height:24px;cursor:pointer;font-weight:bold;flex:none}
+.plus:hover{background:#5a4618}
+.kv{display:grid;grid-template-columns:1fr 1fr;gap:2px 14px}
+.kv div{display:flex;justify-content:space-between}.kv b{color:#fff;font-weight:normal}
+.equip{display:grid;grid-template-columns:repeat(3,1fr);grid-template-areas:"helm amulet ." "weapon armor offhand" "ring1 belt ring2" "gloves . boots";gap:4px;justify-items:center;margin-bottom:8px}
+.equip>.eqs:nth-child(1){grid-area:weapon}
+.eqs{display:flex;flex-direction:column;align-items:center}
+.eql{font-size:10px;color:var(--dim)}
+.grid{display:grid;grid-template-columns:repeat(10,38px);gap:3px}
+.grid.stash{grid-template-columns:repeat(10,34px)}
+.grid.shop{grid-template-columns:repeat(8,38px)}
+.cell{width:38px;height:38px;background:#0a0705;box-shadow:inset 0 0 8px #000;border:1px solid #3a2e1c;display:flex;align-items:center;justify-content:center;font-size:18px;position:relative;cursor:pointer}
+.grid.stash .cell{width:34px;height:34px;font-size:16px}
+.cell.big{width:56px;height:56px;font-size:26px}
+.cell.has:hover{background:#2a2010;border-color:var(--gold)!important}
+.cell.gq{animation:gqp 2.6s ease-in-out infinite}
+@keyframes gqp{0%,100%{box-shadow:inset 0 0 8px #000,0 0 2px var(--gq)}50%{box-shadow:inset 0 0 12px var(--gq),0 0 7px var(--gq)}}
+.cell.unmet{background:#3a0c0c!important}
+.cell.pend{outline:2px solid var(--gold2)}
+.cell img{width:100%;height:100%;pointer-events:none;image-rendering:auto}
+.cell .so{position:absolute;bottom:0;right:2px;font-size:8px;font-style:normal;color:#bbb;letter-spacing:-1px}
+.gold{margin-top:8px;color:#e0c060}
+.hint{font-size:11px;color:var(--dim);margin-top:4px}
+/* 技能 */
+.skc{display:flex;gap:8px;border:1px solid #2e2416;background:#130f0a;padding:8px;margin:6px 0;cursor:pointer;align-items:flex-start}
+.skc:hover{border-color:var(--line)}
+.skc.sel{border-color:var(--gold2);background:#2a200f}
+.skc.pas .ski{border-style:dashed}
+.sktabs{display:flex;gap:4px;margin-top:4px}
+.sktab{flex:1;background:#1a140c;border:1px solid #3a2c18;color:#c8b890;padding:6px 4px;font:inherit;cursor:pointer}
+.sktab.on{background:#3a2a12;border-color:var(--gold2);color:#ffe0a0}
+.sktab span{margin-left:6px;color:#ffd060;font-size:11px}
+.ski{position:relative}
+.ski .slot{position:absolute;right:-4px;top:-4px;background:#c89830;color:#140c04;font:bold 10px sans-serif;font-style:normal;border-radius:7px;padding:0 4px}
+.sktag{font-size:10px;color:#9a8a6a;border:1px solid #4a3a22;padding:0 3px;margin-left:2px}
+.skx.syn{color:#b8a0e0}
+.skc.locked .ski{opacity:.4}
+.ski{font-size:28px;width:40px;text-align:center;flex:none}
+.skb{flex:1}
+.skn{color:#f0d090;font-size:14px}.skn .lv{color:var(--dim);font-size:12px;margin-left:6px}.skn i{color:#80c0ff;font-style:normal}
+.skd{font-size:12px;margin:2px 0}
+.skx{font-size:12px;color:#a0c0ff}
+/* 任务 */
+.qrow{border-left:3px solid #444;padding:4px 8px;margin:6px 0;background:#130f0a}
+.qrow b{color:#f0d090;margin-right:8px}.qrow span{font-size:12px;color:var(--dim)}
+.qrow.s1{border-color:#c0a040}.qrow.s2{border-color:#60e060}.qrow.s2 span{color:#80ff80}.qrow.s3{border-color:#405040;opacity:.75}
+.qrow .btn{margin-top:6px}
+.say{font-style:italic;color:#c8b890;margin:6px 0;line-height:1.6}
+.pots{display:flex;gap:6px;margin-bottom:6px}
+.btn.pot{flex:1;font-size:12px;line-height:1.4}.btn.pot i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px}.btn.pot span{color:var(--dim)}
+.gamb{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
+.gamb .btn{font-size:12px;line-height:1.5;padding:6px 4px}.gamb .btn span{color:#e0c060}
+.wps{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+.wps .btn{text-align:left;font-size:12px}.wps .btn span{color:var(--dim);float:right}
+/* 提示 */
+#tip{position:fixed;z-index:50;pointer-events:none;background:rgba(6,4,3,.95);border:1px solid #6a5028;box-shadow:0 0 0 1px #000,0 8px 24px rgba(0,0,0,.8);padding:8px 12px;font-size:13px;line-height:1.55;text-align:center;max-width:620px;display:flex;gap:14px;align-items:flex-start}
+#tip>div:not(.tipcol){}
+.tipcol{min-width:220px}.tipcol.cur{border-left:1px solid #3a2e1e;padding-left:12px;opacity:.85}
+#tip .tn{font-size:15px;font-weight:bold}
+#tip .aff{color:#7b8cff}
+#tip .sock{color:#aaa}
+#tip .setn{color:#ffd060;margin-top:4px}#tip .seton{color:#3fdc3f}#tip .setoff{color:#666}
+#tip .price{color:#ffd060;margin-top:4px}
+#tip .gemln{font-size:12px}
+/* 日志 */
+#log{position:fixed;left:170px;bottom:116px;z-index:5;pointer-events:none;font-size:13px;text-shadow:0 1px 2px #000,0 0 4px #000;max-width:46vw}
+#log div{transition:opacity 1s;margin-top:2px}
+/* 菜单 */
+#menu,#death{z-index:40;background:rgba(0,0,0,.75)}
+#menu .box,#death .box{background:var(--stone),#1a150f;box-shadow:inset 0 0 0 1px #8a6a30,inset 0 0 40px #000;border:1px solid var(--line);padding:24px 40px;display:flex;flex-direction:column;gap:10px;align-items:stretch;min-width:260px;text-align:center}
+#death h2{color:#c02020;font-size:40px;margin:0;letter-spacing:10px}
+.vol{display:flex;align-items:center;justify-content:space-between;gap:12px;color:#d8c8a0;font-size:14px}.vol input{accent-color:#c8a050;width:160px}
+#help{position:fixed;inset:0;z-index:45;background:rgba(0,0,0,.8);display:none;align-items:center;justify-content:center}
+#help.show{display:flex}
+#keys{position:fixed;inset:0;z-index:46;background:rgba(0,0,0,.72);display:none;align-items:center;justify-content:center}#keys.show{display:flex}
+#keys .box{background:var(--stone),#1a150f;box-shadow:inset 0 0 0 1px #8a6a30,inset 0 0 40px #000;border:1px solid var(--line);padding:16px 24px;max-width:94vw;max-height:90vh;overflow:auto;font-size:14px;color:#d8c8a0}
+#keys h3{color:#e0c080;margin:0 0 8px;font-family:"Songti SC","SimSun",Georgia,serif}#keys h4{color:#c8a050;margin:8px 0 4px;font-size:13px;border-bottom:1px solid #3a2e1c}
+#keys .kgrid{display:flex;flex-wrap:wrap;gap:6px 28px}#keys .kcol{min-width:220px;flex:1}#keys .kcol>div span{white-space:nowrap}
+#keys .kcol>div{display:flex;align-items:center;gap:4px;line-height:1.9}#keys .kcol>div span{margin-left:auto;padding-left:12px}
+#keys kbd{background:#2a2216;border:1px solid var(--line);padding:0 6px;border-radius:3px;color:#ffd060;font-family:inherit;white-space:nowrap}
+#help .box{background:var(--stone),#1a150f;box-shadow:inset 0 0 0 1px #8a6a30,inset 0 0 40px #000;border:1px solid var(--line);padding:20px 28px;max-width:720px;max-height:90vh;overflow:auto;line-height:1.75;font-size:14px}
+#help h3{color:#e0c080;margin:6px 0;font-family:"Songti SC","SimSun",Georgia,serif}
+#help kbd{background:#2a2216;border:1px solid var(--line);padding:0 6px;border-radius:3px;color:#ffd060;font-family:inherit}
+@media (max-width:900px){#left{width:calc(100vw - 20px)}#inv{width:calc(100vw - 20px);top:auto;bottom:100px}.screen h1{font-size:44px;letter-spacing:6px}}
+/* 触屏 */
+.touch body{-webkit-touch-callout:none;-webkit-user-select:none;touch-action:manipulation}
+.touch canvas{touch-action:none}
+.touch .panel{max-height:calc(100vh - 20px);-webkit-overflow-scrolling:touch}
+.touch .plus{width:34px;height:34px;font-size:18px}
+.touch .ph .x{padding:4px 12px;font-size:22px}
+.touch .btn{padding:9px 14px}
+.touch #tip{max-height:96vh;overflow:auto}
+#tip.tact{pointer-events:auto;flex-wrap:wrap;justify-content:center}
+#tip .tacts{flex-basis:100%;display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:4px}
+#tpad{position:fixed;inset:0;pointer-events:none;z-index:8}
+#tpad .tb{position:absolute;pointer-events:auto;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#f8ecd0;text-shadow:0 1px 2px #000;border:2px solid #8a6a30;box-shadow:0 0 0 2px #000,inset 0 0 14px rgba(0,0,0,.8),0 4px 14px rgba(0,0,0,.6);background:radial-gradient(circle at 45% 38%,#4a3a26,#17110b 75%);overflow:hidden;opacity:.88}
+#tpad .tb b{font-size:22px;line-height:1;position:relative;z-index:1}
+#tpad .tb i{font-style:normal;font-size:11px;color:#d8c8a0;margin-top:2px;position:relative;z-index:1;max-width:90%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#tpad .tb.on{border-color:#ffd060;box-shadow:0 0 0 2px #000,0 0 16px rgba(255,200,80,.7);opacity:1}
+#tpad .tcast{width:92px;height:92px;right:16px;bottom:120px;background:radial-gradient(circle at 45% 38%,var(--ec,#6a5a40),#140e08 78%)}
+#tpad .tcast b{font-size:38px}
+#tpad .tcast s{position:absolute;left:0;right:0;bottom:0;height:0;background:rgba(0,0,0,.6);z-index:0}
+#tpad .tcast.off{filter:grayscale(1) brightness(.7)}
+#tpad .tcast.nomana b{color:#ff9090}
+#tpad .tatk{width:68px;height:68px;right:122px;bottom:112px}
+#tpad .tatk b{font-size:28px}
+#tpad .ts{width:46px;height:46px;bottom:224px}
+#tpad .ts b{font-size:17px}#tpad .ts i{font-size:10px;margin-top:0}
+#trot{display:none;position:fixed;inset:0;z-index:100;background:#0a0705;color:#e0c890;font-size:20px;flex-direction:column;align-items:center;justify-content:center;gap:16px;font-family:"Noto Serif SC","Songti SC",serif}
+@media (orientation:portrait){.phone #trot{display:flex}}
+.tonly{display:none}.touch .tonly{display:block}
+.touch .screen{justify-content:flex-start}.touch .screen>:first-child{margin-top:auto}.touch .screen>:last-child{margin-bottom:auto}
+.phone #classList{grid-template-columns:repeat(7,1fr);gap:6px}.phone .ccard{padding:8px 6px}.phone .cd{font-size:11px}.phone .cic{width:46px;height:46px;font-size:22px}.phone #create h2{margin:4px 0}
+.phone .ck{display:none}.phone .cd{min-height:0}.phone .screen h1{font-size:64px}.phone .screen .sub{margin-bottom:16px}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+
+<div id="title" class="screen">
+  <h1>灰烬国度</h1>
+  <div class="sub">ASHEN REALMS</div>
+  <div id="saveList"></div>
+  <button id="btnNew" class="btn big gold">创建新角色</button>
+  <div class="foot">七大职业 · 五幕征程 · 三重难度 · 暗金 / 套装 / 宝石镶嵌<br>存档保存在本浏览器中</div>
+</div>
+
+<div id="create" class="screen hidden">
+  <h2>选择你的职业</h2>
+  <div id="classList"></div>
+  <div class="row">
+    <input id="charName" maxlength="12" placeholder="输入角色名称">
+    <button id="btnCreate" class="btn big gold">开始冒险</button>
+    <button id="btnBack" class="btn big">返回</button>
+  </div>
+</div>
+
+<div id="left" class="panel hidden"></div>
+<div id="inv" class="panel hidden"></div>
+<div id="tip" class="hidden"></div>
+<div id="log"></div>
+
+<div id="menu" class="screen hidden">
+  <div class="box">
+    <h2 style="margin:0 0 8px">游戏暂停</h2>
+    <button id="btnResume" class="btn big">继续游戏</button>
+    <label class="vol">音乐音量 <input type="range" id="volMusic" min="0" max="100"></label>
+    <label class="vol">音效音量 <input type="range" id="volSfx" min="0" max="100"></label>
+    <label class="vol">显示伤害数字 <input type="checkbox" id="optDmg" style="width:18px;height:18px"></label>
+    <button id="btnKeys" class="btn big">快捷键一览</button>
+    <button id="btnHelp" class="btn big">操作说明</button>
+    <button id="btnQuit" class="btn big">保存并退出</button>
+  </div>
+</div>
+
+<div id="death" class="screen hidden">
+  <div class="box">
+    <h2>你死了</h2>
+    <div id="deathMsg" class="dim"></div>
+    <button id="btnRespawn" class="btn big gold">返回城镇</button>
+  </div>
+</div>
+
+<div id="help">
+  <div class="box">
+    <h3 class="tonly">触屏操作</h3>
+    <div class="tonly">· <b>点地面</b>移动，按住拖动持续移动；<b>点敌人</b>攻击；<b>点物品 / 人物 / 传送门</b>拾取或交互；<b>双指捏合</b>缩放画面</div>
+    <div class="tonly">· 右下大按钮<b>施放</b>当前技能：按住连续施放，自动瞄准最近的敌人；按住后<b>拖动</b>可手动指定方向。<b>攻击</b>按钮自动锁定最近的敌人</div>
+    <div class="tonly">· 点底部技能格切换当前技能；底部按钮打开角色 / 物品 / 技能 / 任务 / 地图 / 菜单；回城、佣兵、标签按钮在施放按钮上方</div>
+    <div class="tonly">· 面板中点一下物品显示详情和操作按钮（装备、出售、存入等），再点一次直接执行默认操作；<b>长按</b>查看技能、属性等说明</div>
+    <h3>基本操作</h3>
+    <div><kbd>鼠标左键</kbd> 移动 / 攻击 / 拾取 / 对话（按住持续）　<kbd>Shift</kbd>+左键 原地攻击</div>
+    <div><kbd>鼠标右键</kbd> 施放当前选中的技能（按住连续施放）　<kbd>W A S D</kbd> 也可移动</div>
+    <div><kbd>1</kbd>-<kbd>6</kbd> 切换右键技能　<kbd>Q</kbd> 治疗药水　<kbd>E</kbd> 法力药水　<kbd>R</kbd> 恢复药水</div>
+    <div><kbd>I</kbd> 物品栏　<kbd>C</kbd> 角色属性　<kbd>K</kbd> 技能　<kbd>J</kbd> 任务日志　<kbd>Tab</kbd> 大地图</div>
+    <div><kbd>O</kbd> 佣兵　<kbd>T</kbd> 开启城镇传送门　<kbd>Alt</kbd> 显示全部地面物品　<kbd>空格</kbd> 关闭面板　<kbd>Esc</kbd> 菜单</div>
+    <div><kbd>N</kbd> 开关伤害数字　<kbd>F1</kbd> / <kbd>?</kbd> 快捷键一览</div>
+    <h3>游戏系统</h3>
+    <div>· 每升一级获得 5 点属性与 1 点技能点。力量提升近战伤害，敏捷提升远程伤害与命中，体力提升生命，精力提升法力与法术伤害。</div>
+    <div>· 物品稀有度：<span style="color:#e6e6e6">普通</span> / <span style="color:#7b8cff">魔法</span> / <span style="color:#ffe066">稀有</span> / <span style="color:#3fdc3f">套装</span> / <span style="color:#c9a35b">暗金</span>。魔法寻获率（MF）提高高级物品掉率。</div>
+    <div>· 带孔装备可以镶嵌宝石：先左键点宝石，再点装备。宝石在武器、护甲、盾牌上效果不同。铁匠可以打孔、合成宝石。</div>
+    <div>· 城镇中：长老发布任务，商人买卖装备和药水（与其对话可恢复生命），赌徒出售随机物品，储物箱共享保存。</div>
+    <div>· 击败每一幕的首领开启下一幕；击败第五幕最终首领后解锁噩梦难度，之后是地狱难度（抗性惩罚 -40% / -80%）。</div>
+    <div>· 精英怪：<span style="color:#8aa0ff">蓝色勇士</span>成群出现；<span style="color:#d8b060">金色头目</span>带有随机强化属性并率领随从，掉落更好。</div>
+    <div style="text-align:center;margin-top:12px"><button id="btnHelpClose" class="btn">关闭</button></div>
+  </div>
+</div>
+
+<div id="keys"><div class="box">
+  <h3>快捷键一览 <span class="dim" style="font-size:12px;font-family:inherit">（F1 或 ? 开关）</span></h3>
+  <div class="kgrid">
+    <div class="kcol"><h4>移动与战斗</h4>
+      <div><kbd>左键</kbd><span>移动·攻击·拾取·对话</span></div>
+      <div><kbd>Shift</kbd>+<kbd>左键</kbd><span>原地攻击</span></div>
+      <div><kbd>右键</kbd><span>施放当前技能</span></div>
+      <div><kbd>W A S D</kbd><span>移动</span></div>
+      <div><kbd>1</kbd>-<kbd>6</kbd><span>切换右键技能</span></div>
+      <div class="dim" style="font-size:12px">技能面板中悬停技能再按数字键可绑定</div>
+    </div>
+    <div class="kcol"><h4>药水</h4>
+      <div><kbd>Q</kbd><span>治疗药水</span></div>
+      <div><kbd>E</kbd><span>法力药水</span></div>
+      <div><kbd>R</kbd><span>恢复药水</span></div>
+      <h4>其他</h4>
+      <div><kbd>T</kbd><span>城镇传送门</span></div>
+      <div><kbd>Alt</kbd><span>显示地面物品</span></div>
+      <div><kbd>N</kbd><span>开关伤害数字</span></div>
+    </div>
+    <div class="kcol"><h4>面板</h4>
+      <div><kbd>I</kbd> / <kbd>B</kbd><span>物品栏</span></div>
+      <div><kbd>C</kbd><span>角色属性</span></div>
+      <div><kbd>K</kbd><span>技能</span></div>
+      <div><kbd>J</kbd><span>任务日志</span></div>
+      <div><kbd>O</kbd><span>佣兵</span></div>
+      <div><kbd>Tab</kbd> / <kbd>M</kbd><span>大地图</span></div>
+      <div><kbd>H</kbd><span>操作说明</span></div>
+      <div><kbd>F1</kbd> / <kbd>?</kbd><span>快捷键一览</span></div>
+      <div><kbd>空格</kbd><span>关闭所有面板</span></div>
+      <div><kbd>Esc</kbd><span>关闭 / 暂停菜单</span></div>
+    </div>
+  </div>
+  <div style="text-align:center;margin-top:10px"><button id="btnKeysClose" class="btn">关闭</button></div>
+</div></div>
+
+<script src="data.js"></script>
+<script src="game.js"></script>
+<script src="gfx_core.js"></script>
+<script src="gfx_props.js"></script>
+<script src="gfx_fig.js"></script>
+<script src="gfx_world.js"></script>
+<script src="gfx_fx.js"></script>
+<script src="gfx_gear.js"></script>
+<script src="gfx_hud.js"></script>
+<script src="gfx_gearicon.js"></script>
+<script src="gfx_detail.js"></script>
+<script src="gfx_detail2.js"></script>
+<script src="gfx_town.js"></script>
+<script src="gfx_towntheme.js"></script>
+<script src="gfx_wild.js"></script>
+<script src="gfx_dungeon.js"></script>
+<script src="gfx_dungeon2.js"></script>
+<script src="audio.js"></script>
+<script src="ui.js"></script>
+<script src="touch.js"></script>
+</body>
+</html>

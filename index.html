@@ -13,16 +13,35 @@
   var q = location.search, T = /[?&]touch=1/.test(q) || (matchMedia('(hover: none) and (pointer: coarse)').matches && !/[?&]touch=0/.test(q));
   window.TOUCH = T; if (!T) return;
   var de = document.documentElement; de.classList.add('touch');
+  // 旋转时 iOS 会沿用旋转前的缩放比例，导致界面缩到角落。所以每次旋转都分两步：
+  // 先恢复设备宽度、等布局稳定后量出真实的可视宽高，再设定排版宽度并把缩放比例锁死
+  var vp = document.getElementById('vp'), S0 = Math.min(screen.width, screen.height), gen = 0;
+  if (S0 >= 700) return; // 平板：原生尺寸即可
+  de.classList.add('phone');
+  var BASE = 'width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no';
   function fit() {
-    var S = Math.min(screen.width, screen.height), L = Math.max(screen.width, screen.height), vp = document.getElementById('vp');
-    if (S >= 700) return; // 平板：原生尺寸即可
-    de.classList.add('phone');
-    var land = screen.orientation ? /landscape/.test(screen.orientation.type) : Math.abs(window.orientation || 0) === 90;
-    var w = land ? Math.max(1000, Math.min(1300, Math.round(500 * L / S))) : 0;
-    vp.setAttribute('content', w ? 'width=' + w + ',user-scalable=no' : 'width=device-width,initial-scale=1,user-scalable=no');
+    var my = ++gen; vp.setAttribute('content', BASE);
+    var last = -1, same = 0, n = 0;
+    (function wait() {
+      if (my !== gen) return;
+      var w = document.documentElement.clientWidth, h = window.innerHeight;
+      if (w === last) same++; else { same = 0; last = w; }
+      if ((same < 4 || w >= 1000) && ++n < 90) { requestAnimationFrame(wait); return; } // 等恢复成设备宽度（手机都小于 1000）且连续几帧不变
+      setTimeout(function () { window.scrollTo(0, 0); }, 50);
+      if (w <= h) return; // 竖屏：保持设备宽度（会显示“请横屏”提示）
+      var W = Math.max(1000, Math.min(1300, Math.round(500 * w / h))), k = (w / W).toFixed(4);
+      vp.setAttribute('content', 'width=' + W + ',initial-scale=' + k + ',minimum-scale=' + k + ',maximum-scale=' + k + ',user-scalable=no');
+      setTimeout(function () { window.scrollTo(0, 0); }, 120);
+    })();
   }
-  fit(); addEventListener('orientationchange', function () { setTimeout(fit, 60); });
-  if (screen.orientation) screen.orientation.addEventListener('change', fit);
+  window.__fitViewport = fit;
+  fit();
+  var tm = 0; function later() { clearTimeout(tm); tm = setTimeout(fit, 80); }
+  addEventListener('orientationchange', later);
+  if (screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', later);
+  var mq = matchMedia('(orientation: landscape)'); if (mq.addEventListener) mq.addEventListener('change', later); else if (mq.addListener) mq.addListener(later);
+  // 从后台切回来时也重新校准一次（iOS 全屏模式下偶尔会丢失缩放）
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) later(); });
 })();
 </script>
 <title>灰烬国度</title>

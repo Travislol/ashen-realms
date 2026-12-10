@@ -7,8 +7,11 @@ const AUD = {
 };
 try { const v = JSON.parse(localStorage.getItem('ashen_audio') || 'null'); if (v) AUD.vol = Object.assign(AUD.vol, v); } catch (e) {}
 
+// iOS 被打断后状态是 'interrupted'（不是 'suspended'），只要不在运行就尝试恢复
+function audResume() { const ac = AUD.ac; if (ac && ac.state !== 'running' && ac.state !== 'closed') ac.resume().catch(() => {}); }
+try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
 function audUnlock() {
-  if (AUD.ac) { if (AUD.ac.state === 'suspended') AUD.ac.resume(); return; }
+  if (AUD.ac) { audResume(); return; }
   const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
   const ac = AUD.ac = new AC();
   const comp = ac.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 4; comp.connect(ac.destination);
@@ -28,7 +31,7 @@ function audUnlock() {
   AUD.timer = setInterval(musicSched, 90);
 }
 addEventListener('pointerdown', audUnlock); addEventListener('keydown', audUnlock);
-function setVol(k, v) { AUD.vol[k] = v; if (AUD.ok) AUD[k].gain.setTargetAtTime(v, AUD.ac.currentTime, 0.05); try { localStorage.setItem('ashen_audio', JSON.stringify(AUD.vol)); } catch (e) {} }
+function setVol(k, v) { AUD.vol[k] = v; if (AUD.ok) AUD[k].gain.setTargetAtTime(v, AUD.ac.currentTime, 0.05); clearTimeout(AUD.volT); AUD.volT = setTimeout(() => { try { localStorage.setItem('ashen_audio', JSON.stringify(AUD.vol)); } catch (e) {} }, 400); }
 
 // ---------- 基础合成 ----------
 const mtof = m => 440 * Math.pow(2, (m - 69) / 12);

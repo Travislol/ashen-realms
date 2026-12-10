@@ -259,7 +259,9 @@ if (TCH.on) (function () {
     if (performance.now() - TCH.noClick < 700) { e.stopPropagation(); e.preventDefault(); TCH.noClick = 0; return; }
     const ta = e.target.closest && e.target.closest('[data-tact]');
     if (ta) {
-      e.stopPropagation(); e.preventDefault(); const loc = TCH.sel; tSel(null);
+      e.stopPropagation(); e.preventDefault(); const loc = TCH.sel;
+      if (loc && ta.dataset.tact === 'r' && dangerMsg(loc, true) && !ta.dataset.armed) { armOK(loc, true); ta.dataset.armed = 1; ta.textContent = '再点一次确认'; ta.classList.add('warn'); return; }
+      tSel(null);
       if (loc && ta.dataset.tact !== 'x') clickLoc(loc, ta.dataset.tact === 'r');
       return;
     }

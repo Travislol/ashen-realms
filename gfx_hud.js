@@ -353,7 +353,7 @@ function drawMinimap() {
   if (big) { bx = 0; by = 0; bw = VW; bh = VH - 104; } else { bw = 200; bh = 150; bx = VW - bw - 12; by = 12; stoneFrame(bx, by, bw, bh, false); }
   ctx.save(); ctx.beginPath(); ctx.rect(bx, by, bw, bh); ctx.clip();
   const cx = bx + bw / 2, cy = by + bh / 2; const ptx = p.x / TILE, pty = p.y / TILE;
-  ctx.setTransform(sc, sc / 2, -sc, sc / 2, cx - (ptx - pty) * sc, cy - (ptx + pty) * sc / 2);
+  ctx.setTransform(sc, sc / 2, -sc, sc / 2, cx + HUD_X - (ptx - pty) * sc, cy - (ptx + pty) * sc / 2);
   ctx.globalAlpha = big ? 0.75 : 0.9; ctx.imageSmoothingEnabled = false; ctx.drawImage(m.mm, 0, 0); ctx.imageSmoothingEnabled = true; ctx.globalAlpha = 1;
   const dot = (x, y, c, r) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x / TILE, y / TILE, r / sc * 2, 0, 6.283); ctx.fill(); };
   for (const o of G.objs) {

@@ -270,7 +270,8 @@ function drawFloorChunks(m, minX, minY, maxX, maxY) {
       if (!fi.chunks.has(key)) { fi.chunks.set(key, bakeChunk(m, fi, cx, cy)); break outer; }
     }
   }
-  while (fi.chunks.size > 70) fi.chunks.delete(fi.chunks.keys().next().value);
+  const cap = Math.max(26, (c1x - c0x + 3) * (c1y - c0y + 3) + 4);
+  while (fi.chunks.size > cap) { const k = fi.chunks.keys().next().value, ch = fi.chunks.get(k); fi.chunks.delete(k); if (ch) ch.width = ch.height = 0; }
 }
 
 // ---------- 墙体精灵 ----------

@@ -61,8 +61,9 @@ function newBase(fam, tier, ilvl) {
   };
   return it;
 }
+function addStats(a, b) { const o = { ...a }; for (const k in b) o[k] = (o[k] || 0) + b[k]; return o; }
 function finalize(it) {
-  if (it.bdmg) { const e = 1 + (it.stats.edPct || 0) / 100; it.dmg = [Math.round(it.bdmg[0] * e), Math.max(Math.round(it.bdmg[1] * e), Math.round(it.bdmg[0] * e) + 1)]; }
+  if (it.bdmg) { let ge = 0; for (const g of it.gems || []) ge += gemEffect(g, it).edPct || 0; const e = 1 + ((it.stats.edPct || 0) + ge) / 100; it.dmg = [Math.round(it.bdmg[0] * e), Math.max(Math.round(it.bdmg[1] * e), Math.round(it.bdmg[0] * e) + 1)]; }
   if (it.bdef != null) it.def = Math.round(it.bdef * (1 + (it.stats.defPct || 0) / 100) + (it.stats.def || 0));
   if (!it.name) it.name = it.base;
   return it;
@@ -124,7 +125,7 @@ function makeUnique(ilvl, fam) {
   let r = Math.random() * tot, u = c[0];
   for (let i = 0; i < c.length; i++) { r -= ws[i]; if (r <= 0) { u = c[i]; break; } }
   const it = newBase(u.f, u.t, ilvl);
-  it.rarity = 'unique'; it.name = u.n; it.stats = rollStats(u.s); it.req.lvl = Math.max(it.req.lvl, u.q);
+  it.rarity = 'unique'; it.name = u.n; it.stats = addStats(it.stats, rollStats(u.s)); it.req.lvl = Math.max(it.req.lvl, u.q);
   return finalize(it);
 }
 function makeSet(ilvl, fam) {
@@ -135,7 +136,7 @@ function makeSet(ilvl, fam) {
   let tot = 0; for (const e of c) tot += e[2]; let r = Math.random() * tot, sel = c[0]; for (const e of c) { if ((r -= e[2]) <= 0) { sel = e; break; } }
   const [k, pc] = sel;
   const it = newBase(pc.f, pc.t, ilvl);
-  it.rarity = 'set'; it.set = k; it.name = pc.n; it.stats = rollStats(pc.s); it.req.lvl = Math.max(it.req.lvl, pc.q);
+  it.rarity = 'set'; it.set = k; it.name = pc.n; it.stats = addStats(it.stats, rollStats(pc.s)); it.req.lvl = Math.max(it.req.lvl, pc.q);
   return finalize(it);
 }
 function createGem(ilvl, type, grade) {
@@ -404,7 +405,7 @@ function genDungeon(rng) {
     }
     corridor(conn[bj], rest[bi]); conn.push(rest[bi]); rest.splice(bi, 1);
   }
-  for (let i = 0; i < 3; i++) corridor(pick(rooms), pick(rooms));
+  for (let i = 0; i < 3; i++) corridor(rooms[Math.floor(rng() * rooms.length)], rooms[Math.floor(rng() * rooms.length)]);
   // 大房间里的柱子
   for (const r of rooms) if (r.w >= 11 && r.h >= 11) {
     for (const [px, py] of [[r.x + 2, r.y + 2], [r.x + r.w - 3, r.y + 2], [r.x + 2, r.y + r.h - 3], [r.x + r.w - 3, r.y + r.h - 3]]) t[py * w + px] = 1;
@@ -581,7 +582,7 @@ function loadZone(act, zi, arrive) {
   G.flow = null; G.flowTx = -1;
   G.dropsSeen = 0;
   const A = ACTS[act]; const pr = prog();
-  p.act = null; p.path = null;
+  p.act = null; p.path = null; p.leap = null; p.dash = null; p.whirl = null; p.z = 0; p.stunT = 0; if (p.shotQ) p.shotQ.length = 0;
   if (zi < 0) {
     const cx = tcx(m.start.tx), cy = tcx(m.start.ty);
     addObj({ type: 'npc', role: 'quest', n: NPC_NAMES.quest[act], x: cx - 160, y: cy - 100, c: '#e0c080' });
@@ -614,8 +615,12 @@ function loadZone(act, zi, arrive) {
       }
       const i = pick(floors); return [tcx(i % m.w), tcx((i / m.w) | 0)];
     };
-    for (let i = 0; i < 9; i++) { const [x, y] = place(); addObj({ type: 'chest', n: '宝箱', x, y, r: 13, big: Math.random() < 0.2 }); }
-    for (let i = 0; i < 3; i++) { const [x, y] = place(0.2); const S = pick(SHRINES); addObj({ type: 'shrine', n: S.n, x, y, r: 15, s: S }); }
+    if (m.loot0) for (const o of m.loot0) G.objs.push(o);
+    else {
+      for (let i = 0; i < 9; i++) { const [x, y] = place(); addObj({ type: 'chest', n: '宝箱', x, y, r: 13, big: Math.random() < 0.2 }); }
+      for (let i = 0; i < 3; i++) { const [x, y] = place(0.2); const S = pick(SHRINES); addObj({ type: 'shrine', n: S.n, x, y, r: 15, s: S }); }
+      m.loot0 = G.objs.filter(o => o.type === 'chest' || o.type === 'shrine');
+    }
     // 任务物件
     for (const Q of QUESTS) if (Q.act === act && Q.zone === zi && Q.type === 'interact') {
       const [x, y] = place(0.55); addObj({ type: 'quest', n: Q.obj, q: Q.id, x, y, r: 18, used: (pr.q[Q.id] || 0) >= 2 });
@@ -652,7 +657,7 @@ function loadZone(act, zi, arrive) {
       const Q = QUESTS.find(q => q.act === act && q.target === 'boss');
       const b = spawnMob(Z.boss, ex, ey, lvl + 3, 3, { q: Q.id });
       b.home = { x: ex, y: ey };
-      if ((pr.q[Q.id] || 0) >= 2) addObj({ type: 'bossportal', n: act < 4 ? '前往 ' + ACTS[act + 1].n : '返回 ' + A.town, x: ex + 60, y: ey, r: 22 });
+      if ((pr.q[Q.id] || 0) >= 2) { const [tx, ty] = nearFloor(m.exit.tx + 2, m.exit.ty, 1, 4); addObj({ type: 'bossportal', n: act < 4 ? '前往 ' + ACTS[act + 1].n : '返回 ' + A.town, x: tcx(tx), y: tcx(ty), r: 22 }); }
     }
     if (G.portal && G.portal.act === act && G.portal.zi === zi) addObj({ type: 'tp', n: '城镇传送门 → ' + A.town, x: G.portal.x, y: G.portal.y, r: 18 });
     pr.wps[act + ':' + zi] = 1;
@@ -770,7 +775,7 @@ function updateMob(m, dt) {
     m.chargeT -= dt;
     const moved = moveEnt(m, m.cvx * dt, m.cvy * dt);
     if (!moved) m.chargeT = 0;
-    if (dist(m, tg) < m.r + tg.r + 6 && !m.chargeHit) { m.chargeHit = true; mobMelee(m, tg, 1.4); if (tg === G.p) { G.p.stunT = 0.3; } }
+    if (dist(m, tg) < m.r + tg.r + 6 && !m.chargeHit) { m.chargeHit = true; const hit = mobMelee(m, tg, 1.4); if (tg === G.p && hit) { G.p.stunT = 0.3; } }
     return;
   }
   const range = m.r + tg.r + 8;
@@ -874,12 +879,13 @@ function mobStrike(m, tg, mul) {
 function mobMelee(m, tg, mul) {
   const o = mobDmgObj(m, mul);
   if (tg === G.p) {
-    if (!rollHit(m.ar, G.p.d.def, m.lvl, G.p.lvl)) { floatText(G.p.x, G.p.y - 26, '闪避', '#aaa'); return; }
-    if (Math.random() * 100 < G.p.d.block) { floatText(G.p.x, G.p.y - 26, '格挡', '#ddd'); G.p.blockAnim = 0.2; return; }
+    if (!rollHit(m.ar, G.p.d.def, m.lvl, G.p.lvl)) { floatText(G.p.x, G.p.y - 26, '闪避', '#aaa'); return false; }
+    if (Math.random() * 100 < G.p.d.block) { floatText(G.p.x, G.p.y - 26, '格挡', '#ddd'); G.p.blockAnim = 0.2; return false; }
     hurtPlayer(o, m);
     { let ek = null, ev = 0; for (const k in o) if (k !== 'phys' && k !== 'crit' && o[k] > ev) { ev = o[k]; ek = k; } G.fx.push({ type: 'mhit', x: tg.x, y: tg.y, a: m.face, c: ek ? ELEM[ek].c : '#ff5a40', claw: m.shape === 'beast' || m.shape === 'demon' || m.shape === 'insect', big: m.elite === 3 || m.r >= 18, t: 0.24, life: 0.24 }); }
     if (G.p.d.thorns > 0) hurtMob(m, { phys: G.p.d.thorns }, { noLeech: true });
-  } else hurtAlly(tg, sumDmg(o, tg.res));
+    return true;
+  } else { hurtAlly(tg, sumDmg(o, tg.res)); return true; }
 }
 function sumDmg(o, res) { let t = 0; for (const k in o) if (k !== 'crit') t += o[k] * (1 - ((res && res[k]) || 0) / 100); return t; }
 function mobShoot(m, tg) {
@@ -1060,7 +1066,7 @@ function killMob(m, noCorpse) {
   const SM = MONSTERS[m.kind];
   if (SM && SM.split) for (let i = 0; i < SM.split[1]; i++) {
     const a = i / SM.split[1] * 6.283 + rnd(0, 1); let x = m.x + Math.cos(a) * 16, y = m.y + Math.sin(a) * 16; if (blocked(x, y, 9)) { x = m.x; y = m.y; }
-    const c = spawnMob(SM.split[0], x, y, m.lvl, 0); c.state = 'chase'; c.xp = Math.round(c.xp * 0.5);
+    const c = spawnMob(SM.split[0], x, y, m.lvl, 0); c.state = 'chase'; c.xp = Math.round(c.xp * 0.5); if (m.noLoot) { c.noLoot = m.noLoot; c.xp = Math.round(c.xp * 0.3); }
     G.fx.push({ type: 'puff', x, y, vx: Math.cos(a) * 120, vy: Math.sin(a) * 120, t: 0.4, life: 0.4, c: m.c });
   }
   if (m.pack && G.zone && !G.mobs.some(o => o !== m && !o.dead && o.pack === m.pack)) {
@@ -1075,7 +1081,7 @@ function killMob(m, noCorpse) {
       else if (p.diff < 2 && p.maxDiff <= p.diff) { p.maxDiff = p.diff + 1; addMsg(`已解锁 ${DIFFS[p.maxDiff]} 难度！可在传送点切换。`, '#ff6040'); }
       else if (p.diff === 2) addMsg('你征服了地狱难度！灰烬国度永远铭记你的名字。', '#ff6040');
       if (!G.objs.some(o => o.type === 'bossportal'))
-        addObj({ type: 'bossportal', n: G.zone.act < 4 ? '前往 ' + ACTS[G.zone.act + 1].n : '返回 ' + ACTS[G.zone.act].town, x: m.x, y: m.y, r: 22 });
+        { let bx = m.x, by = m.y; if (blocked(bx, by, 12)) { const [tx, ty] = nearFloor(Math.floor(m.x / TILE), Math.floor(m.y / TILE), 0, 4); bx = tcx(tx); by = tcx(ty); } addObj({ type: 'bossportal', n: G.zone.act < 4 ? '前往 ' + ACTS[G.zone.act + 1].n : '返回 ' + ACTS[G.zone.act].town, x: bx, y: by, r: 22 }); }
       G.fx.push({ type: 'ring', x: m.x, y: m.y, r: 10, maxR: 300, t: 1.2, life: 1.2, c: '#ffd700', w: 8 });
     }
     saveGame(); refreshUI();
@@ -1109,7 +1115,7 @@ function dropAt(src, thing) {
   G.items.push({ x: src.x, y: src.y, ...(thing.uid ? { it: thing } : thing), t: 0 }); lootNote(thing);
 }
 function playerDie() {
-  const p = G.p; p.dead = true; p.hp = 0; p.act = null; p.path = null;
+  const p = G.p; p.dead = true; p.hp = 0; p.act = null; p.path = null; p.leap = null; p.dash = null; p.whirl = null; p.z = 0;
   const lost = Math.floor(p.gold * 0.1); p.gold -= lost; p.lostGold = lost;
   addMsg(`你倒下了……失去了 ${lost} 金币。`, '#ff4040');
   if (typeof showDeath === 'function') showDeath();
@@ -1125,13 +1131,13 @@ function addProj(o) {
   const pr = {
     x: o.x, y: o.y, vx: Math.cos(o.a) * o.speed, vy: Math.sin(o.a) * o.speed, a: o.a, r: o.r || 5, side: o.side, dmg: o.dmg, pierce: o.pierce || 0,
     life: o.life || 1.6, color: o.color || '#fff', explode: o.explode || 0, kind: o.kind || 'bolt', hit: new Set(), chill: o.chill || 0, ar: o.ar, stun: o.stun || 0, src: o.src,
-    pattern: o.pattern, ox: o.x, oy: o.y, ang: o.a, rad: 0, elem: o.elem,
+    pattern: o.pattern, ox: o.x, oy: o.y, ang: o.a, rad: 0, elem: o.elem, noLeech: !!o.noLeech,
   };
   G.projs.push(pr); return pr;
 }
 function projExplode(pr) {
   G.fx.push({ type: 'boom', x: pr.x, y: pr.y, r: pr.explode, t: 0.35, life: 0.35, c: pr.color });
-  if (pr.side === 'p') { for (const m of G.mobs) if (!m.dead && dist(m, pr) < pr.explode + m.r) hurtMob(m, pr.dmg, { chill: pr.chill }); }
+  if (pr.side === 'p') { for (const m of G.mobs) if (!m.dead && dist(m, pr) < pr.explode + m.r) hurtMob(m, pr.dmg, { chill: pr.chill, noLeech: pr.noLeech }); }
   else { if (dist(G.p, pr) < pr.explode + G.p.r) hurtPlayer(pr.dmg, pr.src); }
 }
 function updateProjs(dt) {
@@ -1152,7 +1158,7 @@ function updateProjs(dt) {
           pr.hit.add(m.id);
           if (pr.explode) { projExplode(pr); pr.dead = true; break; }
           if (pr.ar && !rollHit(p.d.ar, m.def, p.lvl, m.lvl)) floatText(m.x, m.y - m.r - 6, '未命中', '#999');
-          else hurtMob(m, pr.dmg, { chill: pr.chill, stun: pr.stun });
+          else hurtMob(m, pr.dmg, { chill: pr.chill, stun: pr.stun, noLeech: pr.noLeech });
           if (pr.pierce-- <= 0) { pr.dead = true; break; }
         }
       }
@@ -1302,7 +1308,7 @@ function castSkill(id, tx, ty, target) {
     case 'summon': {
       const max = skillMaxSummon(sk, l);
       const mine = G.allies.filter(a => a.kind === sk.kind);
-      if (mine.length >= max) { mine[0].dead = true; }
+      for (let i = 0; i <= mine.length - max; i++) mine[i].dead = true;
       spawnAlly(sk.kind, l, tx, ty, sk);
       break;
     }
@@ -1443,7 +1449,7 @@ function updateAlly(a, dt) {
       a.hitQ = { t: T * 0.5, fn: () => { if (m.dead) { m = allyRetarget(a); if (!m) return; } // 目标已被别人打死：改打附近的敌人
       if (a.ranged) {
         const e = a.elemPick || a.pElem || 'magic', ang = Math.atan2(m.y - a.y, m.x - a.x); a.face = ang; const arrow = a.pKind === 'arrow';
-        addProj({ x: a.x, y: a.y, a: ang, speed: arrow ? 560 : 460, side: 'p', dmg: { [e]: dmg.phys }, r: arrow ? 4 : 6, color: arrow ? '#e8dcc0' : ELEM[e].c, life: 1.2, kind: arrow ? 'arrow' : 'orb', chill: e === 'cold' ? 1.5 : 0, explode: e === 'fire' ? 45 : 0, pierce: e === 'light' ? 2 : 0 });
+        addProj({ noLeech: 1, x: a.x, y: a.y, a: ang, speed: arrow ? 560 : 460, side: 'p', dmg: { [e]: dmg.phys }, r: arrow ? 4 : 6, color: arrow ? '#e8dcc0' : ELEM[e].c, life: 1.2, kind: arrow ? 'arrow' : 'orb', chill: e === 'cold' ? 1.5 : 0, explode: e === 'fire' ? 45 : 0, pierce: e === 'light' ? 2 : 0 });
         G.fx.push({ type: 'mcast', x: a.x, y: a.y, a: ang, c: ELEM[e].c, caster: true, r: a.r, t: 0.25, life: 0.25 });
       } else {
         if (dist(a, m) > a.r + m.r + 40) return;
@@ -1488,6 +1494,7 @@ function drinkPot(k) {
 }
 function townPortal() {
   const p = G.p; if (G.zone.zi < 0 || p.dead) return;
+  if (p.leap || p.dash) { addMsg('位移中无法开启传送门', '#f66'); return; }
   G.portal = { act: G.zone.act, zi: G.zone.zi, x: p.x, y: p.y };
   addMsg('城镇传送门已开启', '#80b0ff');
   loadZone(G.zone.act, -1, 'start');
@@ -1648,7 +1655,12 @@ function hireMerc(type) {
   const p = G.p, cost = mercHireCost(p);
   if (p.gold < cost) { addMsg('需要 ' + cost + ' 金币', '#f66'); return false; }
   if (p.merc) {
-    for (const sl of MERC_SLOTS) { const it = p.merc.eq[sl]; if (!it) continue; const f = invFree(); if (f >= 0) p.inv[f] = it; else dropAt(p, it); }
+    const old = MERC_SLOTS.map(sl => p.merc.eq[sl]).filter(Boolean);
+    const fi = p.inv.filter(x => !x).length, fs = p.stash.filter(x => !x).length;
+    if (old.length > fi + fs) { addMsg('背包和仓库空间不足，放不下现任佣兵的装备，请先整理', '#f66'); return false; }
+    let toStash = 0;
+    for (const it of old) { const f = invFree(); if (f >= 0) p.inv[f] = it; else { p.stash[p.stash.findIndex(x => !x)] = it; toStash++; } }
+    if (old.length) addMsg(`原佣兵的装备已放入背包${toStash ? '（' + toStash + ' 件放入仓库）' : ''}`, '#ffd060');
     G.allies = G.allies.filter(x => !x.merc);
   }
   p.gold -= cost;
@@ -1686,7 +1698,7 @@ function mercUnequip(sl) {
 function mercSkills(type, lvl) { return (MERC_SKILLS[type] || []).filter(s => s.lvl <= lvl); }
 function mercHit(a, mul, extra) { const p = G.p; return { phys: a.dmgB * mul * (1 + p.lvl * 0.01) * rnd(0.85, 1.15), ...(extra || {}) }; }
 function mercElemHit(a, mul) { const e = a.pElem && a.pElem !== 'phys' ? a.pElem : 'magic'; return { [e]: a.dmgB * mul * (1 + G.p.lvl * 0.01) * rnd(0.85, 1.15) }; }
-function mercAoe(a, x, y, r, dmgFn, opt) { let n = 0; for (const m of G.mobs) if (!m.dead && Math.hypot(m.x - x, m.y - y) < r + m.r) { hurtMob(m, dmgFn(), Object.assign({ noLeech: true }, opt || {})); if (opt && opt.stun) m.stunT = Math.max(m.stunT || 0, opt.stun); n++; } return n; }
+function mercAoe(a, x, y, r, dmgFn, opt) { let n = 0; for (const m of G.mobs) if (!m.dead && Math.hypot(m.x - x, m.y - y) < r + m.r) { hurtMob(m, dmgFn(), Object.assign({ noLeech: true }, opt || {})); if (opt && opt.stun && m.ai !== 'boss') m.stunT = Math.max(m.stunT || 0, opt.stun); n++; } return n; }
 function mercSkillTick(a, dt) {
   const p = G.p; a.mcd = a.mcd || {};
   for (const k in a.mcd) a.mcd[k] -= dt;
@@ -1710,11 +1722,11 @@ function mercSkillTick(a, dt) {
     switch (S.id) {
       case 'multi': if (m && d < 320 && los(a, m)) {
         a.face = Math.atan2(m.y - a.y, m.x - a.x); wind(() => { if (m.dead) return; const ang = Math.atan2(m.y - a.y, m.x - a.x); a.face = ang;
-        for (let i = -2; i <= 2; i++) addProj({ x: a.x, y: a.y, a: ang + i * 0.16, speed: 560, side: 'p', dmg: mercHit(a, S.dmg), r: 4, color: '#e8dcc0', life: 1.1, kind: 'arrow' }); });
+        for (let i = -2; i <= 2; i++) addProj({ noLeech: 1, x: a.x, y: a.y, a: ang + i * 0.16, speed: 560, side: 'p', dmg: mercHit(a, S.dmg), r: 4, color: '#e8dcc0', life: 1.1, kind: 'arrow' }); });
         used = true; } break;
       case 'freeze': if (m && d < 340 && los(a, m)) {
         a.face = Math.atan2(m.y - a.y, m.x - a.x); wind(() => { if (m.dead) return; const ang = Math.atan2(m.y - a.y, m.x - a.x); a.face = ang;
-        addProj({ x: a.x, y: a.y, a: ang, speed: 600, side: 'p', dmg: { cold: mercHit(a, S.dmg).phys }, r: 6, color: '#a0e8ff', life: 1.2, kind: 'arrow', pierce: 3, chill: 3, stun: 1.5 }); });
+        addProj({ noLeech: 1, x: a.x, y: a.y, a: ang, speed: 600, side: 'p', dmg: { cold: mercHit(a, S.dmg).phys }, r: 6, color: '#a0e8ff', life: 1.2, kind: 'arrow', pierce: 3, chill: 3, stun: 1.5 }); });
         used = true; } break;
       case 'thrust': if (m && d < 130) {
         a.face = Math.atan2(m.y - a.y, m.x - a.x);

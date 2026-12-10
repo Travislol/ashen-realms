@@ -904,7 +904,8 @@ function fbEnsure(w, h) {
   FB.w = Math.max(FB.w, w, 256); FB.h = Math.max(FB.h, h, 256);
   FB.c = mkC(FB.w, FB.h); FB.g = FB.c.getContext('2d'); FB.s = mkC(FB.w, FB.h); FB.sg = FB.s.getContext('2d');
 }
-const FCACHE = new Map();
+const FCACHE = new Map(); let FC_BYTES = 0;
+const FC_MAX = (('ontouchstart' in window) || navigator.maxTouchPoints > 0 ? 40 : 110) * 1048576;
 function lookKey(L) { if (L._k) return L._k; const k = JSON.stringify(L); try { Object.defineProperty(L, '_k', { value: k, enumerable: false }); } catch (e) { } return k; }
 // 渲染一帧到画布：返回 {c, ax, ay, w, h}
 function renderFig(L, st, sc, opts, out) {
@@ -969,23 +970,21 @@ function drawFigure(L, st, sx, sy, scale, opts = {}) {
   const sc = Math.round(scale * FIG_K * 40) / 40; FIG_LAST = null;
   const reach = 90 * sc; if (sx < -reach || sx > VW + reach || sy < -20 || sy > VH + reach * 1.2) return;
   let f;
-  if (!opts.flash && !opts.chill && !opts.poison && !opts.jolt) {
+  {
     // 动画帧量化（类似经典 2.5D 的序列帧）
     const P2 = Math.PI * 2;
     const wq = st.moving ? Math.round(((st.walk % P2) + P2) % P2 / P2 * 12) % 12 : -1;
     const aq = st.atk > 0 ? Math.round(st.atk * 20) : 0, cq = st.cast > 0 ? Math.round(st.cast * 8) : 0;
-    const tq = Math.floor(st.t * 8) % 32;
-    const key = lookKey(L) + '|' + sc + '|' + Math.round(st.th / (Math.PI / 4)) + '|' + wq + '|' + aq + '|' + cq + '|' + tq + (opts.lying ? 'L' : '') + (opts.dark ? 'D' : '') + '|h' + (st.hit > 0 ? Math.round(st.hit * 5) : 0) + (opts.fall != null ? '|f' + Math.round(opts.fall * 14) + (opts.fallSide || 1) : '') + (opts.char ? 'C' + Math.round(opts.char * 4) : '') + (opts.frozen ? 'F' + Math.round(opts.frozen * 4) : '') + (opts.rot ? 'R' + Math.round(opts.rot * 4) : '');
+    const tq = st.moving || aq || cq ? 0 : Math.floor(st.t * 8) % 32; // 走动/攻击时不需要待机呼吸帧
+    const key = lookKey(L) + '|' + sc + '|' + Math.round(st.th / (Math.PI / 4)) + '|' + wq + '|' + aq + '|' + cq + '|' + tq + (opts.lying ? 'L' : '') + (opts.dark ? 'D' : '') + '|h' + (st.hit > 0 ? Math.round(st.hit * 5) : 0) + (opts.fall != null ? '|f' + Math.round(opts.fall * 14) + (opts.fallSide || 1) : '') + (opts.char ? 'C' + Math.round(opts.char * 4) : '') + (opts.frozen ? 'F' + Math.round(opts.frozen * 4) : '') + (opts.rot ? 'R' + Math.round(opts.rot * 4) : '') + (opts.flash ? 'w' : '') + (opts.chill ? 'c' : opts.poison ? 'p' : '') + (opts.jolt ? 'j' : '');
     f = FCACHE.get(key);
     if (f) { FCACHE.delete(key); FCACHE.set(key, f); }
     else {
       const qs = { hit: st.hit > 0 ? Math.round(st.hit * 5) / 5 : 0, th: Math.round(st.th / (Math.PI / 4)) * (Math.PI / 4), left: st.left, back: st.back, moving: st.moving, walk: wq < 0 ? st.walk : wq / 12 * P2, atk: aq / 20, cast: cq / 8, t: tq / 8 };
-      f = renderFig(L, qs, sc, opts.fall != null ? Object.assign({}, opts, { fall: Math.round(opts.fall * 14) / 14, char: opts.char && Math.round(opts.char * 4) / 4, frozen: opts.frozen && Math.round(opts.frozen * 4) / 4, rot: opts.rot && Math.round(opts.rot * 4) / 4 }) : opts, null); FCACHE.set(key, f);
-      if (FCACHE.size > 1400) for (const k of FCACHE.keys()) { FCACHE.delete(k); if (FCACHE.size <= 1200) break; }
+      f = renderFig(L, qs, sc, opts.fall != null ? Object.assign({}, opts, { fall: Math.round(opts.fall * 14) / 14, char: opts.char && Math.round(opts.char * 4) / 4, frozen: opts.frozen && Math.round(opts.frozen * 4) / 4, rot: opts.rot && Math.round(opts.rot * 4) / 4 }) : opts, null); FCACHE.set(key, f); FC_BYTES += f.c.width * f.c.height * 4;
+      // 按内存上限淘汰（手机约 40MB），淘汰时把画布尺寸置 0，让 Safari 立即释放
+      if (FC_BYTES > FC_MAX || FCACHE.size > 1400) for (const [k, o] of FCACHE) { if (o === f) continue; FCACHE.delete(k); FC_BYTES -= o.c.width * o.c.height * 4; o.c.width = o.c.height = 0; if (FC_BYTES < FC_MAX * 0.85 && FCACHE.size <= 1200) break; }
     }
-  } else {
-    if (!FTMP) FTMP = mkC(512, 512);
-    f = renderFig(L, st, sc, opts, FTMP);
   }
   const X = Math.round(sx - f.ax), Y = Math.round(sy - f.ay); FIG_LAST = f;
   ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);

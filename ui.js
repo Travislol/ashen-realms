@@ -16,13 +16,31 @@ function mouseW() { return unIso(mouse.x, mouse.y); }
 
 // ================= 主循环 =================
 let lastT = performance.now();
+function overlayOpen() { for (const id of ['guide', 'keys', 'help']) { const e = $(id); if (e && e.classList.contains('show')) return true; } return false; }
 function loop(now) {
   const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
-  if (G && G.map && !G.paused) { try { update(dt); } catch (e) { console.error(e); } }
+  if (G && G.map && !G.paused && !overlayOpen()) { try { update(dt); } catch (e) { console.error(e); } }
   try { render(); } catch (e) { console.error(e); }
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
+function bgSave() { if (G && G.map && G.p) { try { saveGame(); } catch (e) {} } }
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) bgSave();
+  else { if (typeof audResume === 'function') audResume(); if (navigator.serviceWorker) navigator.serviceWorker.getRegistration().then(r => r && r.update()).catch(() => {}); }
+});
+addEventListener('pagehide', bgSave);
+addEventListener('pageshow', () => { if (typeof audResume === 'function') audResume(); });
+// 离线缓存 + 新版本提示（仅网页服务器上；本地文件打开时不启用）
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+  const had = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!had) return; // 第一次安装，不是更新
+    if (!G || !G.map) location.reload();
+    else { window.__updReady = true; addMsg('游戏有新版本：回到主菜单（Esc → 返回标题）或重新打开游戏即可更新', '#80ff80'); }
+  });
+}
 
 // 金币自动拾取：落地后玩家靠近就弹起、旋转着飞向玩家，碰到时拾取并闪一下
 const GOLD_MAG_R = 80, GOLD_FLY_T = 0.34;
@@ -115,7 +133,10 @@ function update(dt) {
   explore();
   G.saveT -= dt; if (G.saveT <= 0) { G.saveT = 45; saveGame(); }
   G.uiT = (G.uiT || 0) - dt;
-  if (G.uiT <= 0 && G.ui.left && G.ui.left.kind === 'char') { G.uiT = 1; renderPanels(); }
+  if (G.uiT <= 0 && G.ui.left && G.ui.left.kind === 'char') {
+    G.uiT = 1; const L = $('left'), tip = $('tip');
+    if (tip.classList.contains('hidden') && !G.pend) { const h = charHTML(); if (G.charH !== h) { G.charH = h; const st = L.scrollTop; L.innerHTML = h; L.scrollTop = st; } }
+  }
 }
 function separate() {
   const ms = G.mobs; const p = G.p;
@@ -366,6 +387,7 @@ addEventListener('keydown', e => {
     return;
   }
   if (G.paused || G.p.dead) return;
+  if (overlayOpen() && e.code !== 'KeyH') { keys[e.code] = false; return; }
   if (e.code === 'Tab' || e.code === 'KeyM') G.bigMap = !G.bigMap;
   const dg = /^Digit([1-6])$/.exec(e.code);
   if (dg) {
@@ -397,8 +419,20 @@ function render() {
   drawTexts();
   drawLabels();
   drawLowWarn();
-  drawHUD();
+  drawHUDSafe();
   try { audioTick(); } catch (e) { console.error(e); }
+}
+// 刘海 / 灵动岛：世界画面铺满屏幕，HUD 画在左右安全区之内
+let HUD_X = 0;
+function drawHUDSafe() {
+  const S = window.__safe ? window.__safe() : null, sl = S ? S.l : 0, sr = S ? S.r : 0;
+  if (!sl && !sr) { HUD_X = 0; drawHUD(); return; }
+  const vw = VW; HUD_X = sl; VW = vw - sl - sr;
+  ctx.save(); ctx.translate(sl, 0);
+  try { drawHUD(); } finally { ctx.restore(); VW = vw; HUD_X = 0; }
+  for (const b of G.hud) b.x += sl;
+  // 底栏延伸到屏幕边缘
+  const bg = R.hudBg; if (bg) { const sx = Math.round(bg.width * 0.3); if (sl) ctx.drawImage(bg, sx, 0, 60, bg.height, 0, VH - bg.height, sl, bg.height); if (sr) ctx.drawImage(bg, sx, 0, 60, bg.height, vw - sr, VH - bg.height, sr, bg.height); }
 }
 // 血量 / 法力过低：画面四周泛红（心跳般脉动，越低越明显、越快）/ 泛蓝（缓慢呼吸）
 function drawLowWarn() {
@@ -722,7 +756,22 @@ function sellPrice(it) { return Math.max(1, Math.floor(itemValue(it) * 0.3)); }
 function buyPrice(it) { return Math.round(itemValue(it) * 2.5); }
 function potPrice(k) { const l = G.p.lvl; return k === 'rj' ? 120 + l * 12 : 20 + l * 3; }
 function gamblePrice(f) { const L = G.p.lvl; return Math.round((200 + L * 20 + L * L * 1.2) * (FAMILIES[f].jewel ? 1.6 : 1)); }
+// 危险操作：3 秒内对同一物品再操作一次才执行
+function dangerMsg(loc, right) {
+  if (!G || !right) return null; const [a] = loc.split(':'), L = G.ui.left && G.ui.left.kind, it = getLoc(loc); if (!it || it.kind !== 'eq') return null;
+  const precious = it.rarity === 'unique' || it.rarity === 'set' || it.rarity === 'runeword' || it.gems.length > 0 || (it.rarity === 'normal' && it.sockets > 0);
+  if (a === 'inv' && L === 'shop' && precious) return '再次出售以确认：' + it.name;
+  if ((a === 'inv' || a === 'eq') && L === 'smith' && G.smithMode !== 'socket' && it.gems.length) return (it.rarity === 'runeword' ? '再次操作确认拆解符文之语（符文会损毁）：' : '再次操作确认拆除宝石（宝石会损毁）：') + it.name;
+  return null;
+}
+function armOK(loc, right) {
+  const m = dangerMsg(loc, right); if (!m) return true;
+  const key = loc + '|' + (getLoc(loc) || {}).uid, now = performance.now();
+  if (G.arm === key && now - G.armT < 3000) { G.arm = null; return true; }
+  G.arm = key; G.armT = now; addMsg(m, '#ffb040'); return false;
+}
 function clickLoc(loc, right) {
+  if (!armOK(loc, right)) return;
   const p = G.p; const [a, bs] = loc.split(':'); const b = a === 'eq' ? bs : +bs;
   const L = G.ui.left && G.ui.left.kind;
   if (a === 'inv') {
@@ -773,7 +822,7 @@ function socketGem(gi, target) {
   const p = G.p; const g = p.inv[gi];
   if (!g || g.kind !== 'gem') { G.pendingGem = null; renderPanels(); return; }
   if (!target || target.kind !== 'eq' || target.gems.length >= target.sockets) { addMsg('该物品没有空余的插孔', '#f66'); return; }
-  target.gems.push({ gem: g.gem, grade: g.grade }); p.inv[gi] = null; G.pendingGem = null;
+  target.gems.push({ gem: g.gem, grade: g.grade }); p.inv[gi] = null; G.pendingGem = null; finalize(target);
   addMsg(`将 ${g.name} 镶嵌进了 ${target.name}`, '#ffd060');
   const W = checkRuneword(target);
   if (W) { addMsg(`符文之语「${W.n}」诞生了！`, RAR.runeword.c); banner('符文之语', W.n); if (typeof sfx === 'function') sfx('levelup'); }
@@ -798,7 +847,7 @@ function smithAct(it) {
   } else {
     if (!it.gems.length) { addMsg('该物品没有镶嵌宝石', '#f66'); return; }
     if (p.gold < 200) { addMsg('需要 200 金币', '#f66'); return; }
-    p.gold -= 200; const wasRw = it.rarity === 'runeword'; breakRuneword(it); it.gems = []; addMsg(wasRw ? `符文之语已拆解，${it.name} 恢复为普通装备（符文已损毁）` : `已清空 ${it.name} 的插孔（宝石已损毁）`, '#ffd060');
+    p.gold -= 200; const wasRw = it.rarity === 'runeword'; breakRuneword(it); it.gems = []; finalize(it); addMsg(wasRw ? `符文之语已拆解，${it.name} 恢复为普通装备（符文已损毁）` : `已清空 ${it.name} 的插孔（宝石已损毁）`, '#ffd060');
   }
   recalc(); renderPanels();
 }
@@ -878,7 +927,7 @@ function uiAction(act, arg, e) {
     case 'qclaim': claimQuest(QUESTS.find(q => q.id === arg)); renderPanels(); break;
     case 'buypot': { const pr = potPrice(arg); if (p.gold < pr) { addMsg('金币不足', '#f66'); return; } if (p.pots[arg] >= 20) { addMsg('药水已满', '#aaa'); return; } p.gold -= pr; p.pots[arg]++; renderPanels(); break; }
     case 'fillpot': { for (const k of ['hp', 'mp']) while (p.pots[k] < 20 && p.gold >= potPrice(k)) { p.gold -= potPrice(k); p.pots[k]++; } renderPanels(); break; }
-    case 'sellnormal': { let g = 0, n = 0; p.inv.forEach((it, i) => { if (it && it.kind === 'eq' && (it.rarity === 'normal' || (arg === 'magic' && it.rarity === 'magic')) && !it.gems.length) { g += sellPrice(it); p.inv[i] = null; n++; } }); p.gold += g; addMsg(`出售 ${n} 件物品，获得 ${g} 金币`, '#ffd700'); renderPanels(); break; }
+    case 'sellnormal': { let g = 0, n = 0; p.inv.forEach((it, i) => { if (it && it.kind === 'eq' && (it.rarity === 'normal' || (arg === 'magic' && it.rarity === 'magic')) && !it.gems.length && !it.sockets) { g += sellPrice(it); p.inv[i] = null; n++; } }); p.gold += g; addMsg(`出售 ${n} 件物品，获得 ${g} 金币`, '#ffd700'); renderPanels(); break; }
     case 'smithmode': G.smithMode = arg; renderPanels(); break;
     case 'combine': combineGems(); break;
     case 'mhire': if (hireMerc(arg)) renderPanels(); break;
@@ -1121,6 +1170,7 @@ $('optDmg').checked = OPTS.dmgNum; $('optDmg').onchange = () => setDmgNum($('opt
 $('btnHelpClose').onclick = () => $('help').classList.remove('show');
 $('btnQuit').onclick = () => { saveGame(); G.paused = false; $('menu').classList.add('hidden'); G = null; $('left').classList.add('hidden'); $('inv').classList.add('hidden'); $('log').innerHTML = ''; showTitle(); };
 function showTitle() {
+  if (window.__updReady) { location.reload(); return; }
   $('title').classList.remove('hidden'); $('create').classList.add('hidden'); $('death').classList.add('hidden');
   const all = loadSaves(); const names = Object.keys(all).sort((a, b) => (all[b].time || 0) - (all[a].time || 0));
   $('saveList').innerHTML = names.length ? names.map(n => { const s = all[n]; const C = CLASSES[s.cls]; return `<div class="save"><i style="background:${C.c}"></i><div class="si"><b>${esc(n)}</b><span>${C.n} · 等级 ${s.lvl} · ${DIFFS[s.diff || 0]}</span></div><button class="btn gold" data-load="${esc(n)}">进入游戏</button><button class="btn del" data-del="${esc(n)}">删除</button></div>`; }).join('') : '<div class="dim center">还没有角色，创建一个开始冒险吧。</div>';
@@ -1150,6 +1200,9 @@ function startGame(p) {
   p.prog.forEach(pr => { pr.q = pr.q || {}; pr.wps = pr.wps || { '0:-1': 1 }; pr.act = pr.act || 0; });
   for (const k in p.eq) if (p.eq[k] && !p.eq[k].gems) p.eq[k].gems = [];
   [...p.inv, ...p.stash].forEach(it => { if (it && it.kind === 'eq' && !it.gems) it.gems = []; });
+  [...Object.values(p.eq), ...p.inv, ...p.stash, ...Object.values((p.merc && p.merc.eq) || {})].forEach(it => { if (it && it.kind === 'eq' && it.bdmg) finalize(it); });
+  // 旧存档：嵌套对象缺字段时用默认值补齐
+  { const d = newPlayer(p.name, p.cls); for (const k of ['pots', 'bonus', 'stats']) if (d[k] && typeof d[k] === 'object') p[k] = Object.assign({}, d[k], p[k] || {}); }
   setTimeout(() => { if (p._migrated) { addMsg('技能系统已更新为三系技能树：你的技能点已全部返还，请按 K 重新分配。', '#ffd060'); p._migrated = false; } }, 500);
   G = {
     p, mapCache: {}, allies: [], mobs: [], projs: [], items: [], corpses: [], grounds: [], delayed: [], traps: [], objs: [], fx: [], texts: [],

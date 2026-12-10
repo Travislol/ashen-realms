@@ -260,7 +260,12 @@ function drawFlame(sx, sy, size, t, seed) {
 // ---------- 地图准备：烘焙地面、墙体与道具 ----------
 function prepareMap() {
   const m = G.map; if (R.mapRef === m) return;
-  if (R.mapRef && R.mapRef._fi) R.mapRef._fi.chunks.clear();
+  if (R.mapRef && R.mapRef._fi) {
+    const fi = R.mapRef._fi; for (const ch of fi.chunks.values()) ch.width = ch.height = 0; fi.chunks.clear();
+    for (const k of ['n1', 'n2', 'n3', 'n4']) if (fi[k] && fi[k].width != null) fi[k].width = fi[k].height = 0;
+    R.mapRef._fi = null;
+  }
+  { const sk = G.zone.act + '|' + G.p.diff; if (R.sprKey !== sk) { R.spr.clear(); R.sprKey = sk; } }
   R.mapRef = m; const act = G.zone.act;
   R.style = styleOf(m, act); R.amb = AMB[R.style];
   const seed = (G.p.seed + act * 977 + G.zone.zi * 131 + G.p.diff * 7) >>> 0;

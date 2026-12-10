@@ -2,11 +2,15 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" id="vp" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="viewport" id="vp" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="灰烬国度">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-180.png">
 <script>
 // 触屏设备：开启触屏模式。
 // 手机横屏时界面按约 1000+ 像素宽排版，再用 CSS 整体缩放到屏幕大小。
@@ -20,7 +24,10 @@
   de.classList.add('phone');
   // 竖着拿手机时（包括开着竖屏锁定），把整个游戏顺时针转 90° 显示：手机向左横过来就是正常的横屏画面。
   // ROT=true 时：排版坐标 (lx, ly) ↔ 屏幕坐标 (sx, sy)：sx = W - ly·K，sy = lx·K
-  var K = 1, LW = 0, LH = 0, ROT = false, RW = 0;
+  var K = 1, LW = 0, LH = 0, ROT = false, RW = 0, SL = 0, SR = 0;
+  var probe = document.createElement('div'); probe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
+  de.appendChild(probe);
+  function insets() { var s = getComputedStyle(probe); return { t: parseFloat(s.paddingTop) || 0, r: parseFloat(s.paddingRight) || 0, b: parseFloat(s.paddingBottom) || 0, l: parseFloat(s.paddingLeft) || 0 }; }
   var gd = function (o, n) { for (var p = o; p; p = Object.getPrototypeOf(p)) { var d = Object.getOwnPropertyDescriptor(p, n); if (d) return d; } return null; };
   var dW = gd(window, 'innerWidth'), dH = gd(window, 'innerHeight');
   var realW = function () { return dW && dW.get ? dW.get.call(window) : de.clientWidth; };
@@ -29,13 +36,16 @@
     var w = realW(), h = realH(); ROT = h > w; RW = w;
     var a = Math.max(w, h), b = Math.min(w, h); // 横屏的长边 / 短边
     LW = Math.max(1000, Math.min(1300, Math.round(500 * a / b))); K = a / LW; LH = Math.round(b / K);
-    var st = de.style; st.setProperty('--k', K); st.setProperty('--lw', LW + 'px'); st.setProperty('--lh', LH + 'px'); st.setProperty('--rw', w + 'px');
+    // 排版坐标下左右两侧要避开的宽度（旋转显示时：排版左 = 屏幕上，排版右 = 屏幕下）
+    var I = insets(); SL = Math.round((ROT ? I.t : I.l) / K); SR = Math.round((ROT ? I.b : I.r) / K);
+    var st = de.style; st.setProperty('--sl', SL + 'px'); st.setProperty('--sr', SR + 'px'); st.setProperty('--k', K); st.setProperty('--lw', LW + 'px'); st.setProperty('--lh', LH + 'px'); st.setProperty('--rw', w + 'px');
     de.classList.toggle('scaled', K !== 1 || ROT); de.classList.toggle('rot', ROT);
     window.scrollTo(0, 0);
   }
   fit();
   window.__uiK = function () { return K; };
   window.__uiRot = function () { return ROT; };
+  window.__safe = function () { return { l: SL, r: SR }; };
   // 窗口尺寸 → 排版尺寸
   Object.defineProperty(window, 'innerWidth', { configurable: true, get: function () { return LW; } });
   Object.defineProperty(window, 'innerHeight', { configurable: true, get: function () { return LH; } });
@@ -53,14 +63,19 @@
     return new DOMRect(r.left / K, r.top / K, r.width / K, r.height / K);
   };
   // 旋转显示时，系统的滑动方向和画面方向不一致：面板 / 说明框的滚动由我们按排版坐标自己处理
-  var sc = null;
+  var sc = null, GL = 0;
   function scroller(el) { for (; el && el !== document.body; el = el.parentElement) { var s = getComputedStyle(el); if (/(auto|scroll)/.test(s.overflowY) && el.scrollHeight > el.clientHeight + 1) return el; } return null; }
-  addEventListener('touchstart', function (e) { if (!ROT || e.touches.length !== 1) { sc = null; return; } var t = e.touches[0], el = scroller(e.target); sc = el ? { el: el, y: t.clientY, x: t.clientX, moved: false } : null; }, { capture: true, passive: true });
+  addEventListener('touchstart', function (e) { GL++; if (!ROT || e.touches.length !== 1) { sc = null; return; } var t = e.touches[0], el = scroller(e.target); sc = el ? { el: el, y: t.clientY, x: t.clientX, moved: false } : null; }, { capture: true, passive: true });
   addEventListener('touchmove', function (e) {
     if (!ROT || !sc || e.touches.length !== 1) return; var t = e.touches[0], dy = t.clientY - sc.y;
     if (!sc.moved && Math.abs(dy) < 6 && Math.abs(t.clientX - sc.x) < 6) return;
+    var now = performance.now(); sc.v = dy / Math.max(8, now - (sc.t || now - 16)); sc.t = now;
     sc.moved = true; sc.el.scrollTop -= dy; sc.y = t.clientY; e.preventDefault();
   }, { capture: true, passive: false });
+  addEventListener('touchend', function () {
+    if (!ROT || !sc || !sc.moved || !sc.v || performance.now() - sc.t > 80) return; var el = sc.el, v = sc.v * 16, last = performance.now(), id = ++GL;
+    (function glide(now) { var f = Math.min(3, (now - last) / 16); last = now; v *= Math.pow(0.94, f); if (id !== GL || Math.abs(v) < 0.4) return; el.scrollTop -= v * f; requestAnimationFrame(glide); })(last);
+  }, { capture: true, passive: true });
   // 旋转显示时阻止系统自己的页面滚动 / 回弹
   addEventListener('touchmove', function (e) { if (ROT && !sc && e.cancelable) e.preventDefault(); }, { passive: false });
   // 尺寸变化时重新计算；此监听先于游戏自身的 resize 注册，保证游戏拿到的是新尺寸
@@ -77,10 +92,12 @@
 </script>
 <title>灰烬国度</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@600;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@600;900&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <style>
 :root{--gold:#c8a860;--gold2:#ffd060;--bg:#120e0a;--panel:#17120d;--line:#5a4828;--txt:#d8ccb0;--dim:#8a7e68;}
 *{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+.touch .panel,.touch #tip,.touch .screen,.touch #guideBody{touch-action:manipulation}
 html,body{margin:0;height:100%;background:#000;color:var(--txt);font-family:"Microsoft YaHei","PingFang SC","Noto Sans SC",sans-serif;overflow:hidden;user-select:none}
 canvas{display:block;cursor:crosshair}
 .hidden{display:none!important}
@@ -121,6 +138,7 @@ canvas{display:block;cursor:crosshair}
 .panel::-webkit-scrollbar{width:8px}.panel::-webkit-scrollbar-thumb{background:#3a2e1e}
 #left{left:10px;width:400px}
 #inv{right:10px;width:432px}
+html.phone #left{left:calc(10px + var(--sl,0px) / 1.15)}html.phone #inv{right:calc(10px + var(--sr,0px) / 1.15)}
 .ph{display:flex;justify-content:space-between;align-items:center;font-family:"Noto Serif SC","Songti SC","SimSun",Georgia,serif;font-weight:600;font-size:18px;color:#e8c880;text-shadow:0 2px 2px #000;border-bottom:1px solid var(--line);padding-bottom:6px;margin-bottom:8px}
 .ph .x{cursor:pointer;color:var(--dim);padding:0 4px}.ph .x:hover{color:#fff}
 .pts{color:var(--gold2)}
@@ -206,7 +224,7 @@ canvas{display:block;cursor:crosshair}
 #tip .price{color:#ffd060;margin-top:4px}
 #tip .gemln{font-size:12px}
 /* 日志 */
-#log{position:fixed;left:170px;bottom:116px;z-index:5;pointer-events:none;font-size:13px;text-shadow:0 1px 2px #000,0 0 4px #000;max-width:46vw}
+#log{position:fixed;left:calc(170px + var(--sl,0px));bottom:116px;z-index:5;pointer-events:none;font-size:13px;text-shadow:0 1px 2px #000,0 0 4px #000;max-width:46vw}
 #log div{transition:opacity 1s;margin-top:2px}
 /* 菜单 */
 #menu,#death{z-index:40;background:rgba(0,0,0,.75)}
@@ -266,6 +284,7 @@ html.phone .panel{max-height:calc((var(--lh, 100vh) - 20px) / 1.15);padding-bott
 .touch .btn{min-height:40px;font-size:14px;line-height:1.3;padding:8px 14px}
 .touch .gamb .btn,.touch .wps .btn,.touch .btn.pot{min-height:0;font-size:12px}
 #tip.tact .tacts{position:sticky;bottom:-8px;background:rgba(6,4,3,.97);padding:6px 0 2px;margin-bottom:-2px}
+#tip .tacts .btn.warn{border-color:#ff9040;color:#ffb060}
 #tip .tacts .btn{flex:1 1 0;min-width:110px;max-width:220px;margin:0}
 .phone #tip .dense{font-size:13.5px}.phone #tip .tipcmp .tipcol{max-width:340px}
 .scaled body{position:fixed;left:0;top:0;width:var(--lw);height:var(--lh);transform:scale(var(--k));transform-origin:0 0;overflow:hidden}
@@ -273,7 +292,7 @@ html.phone .panel{max-height:calc((var(--lh, 100vh) - 20px) / 1.15);padding-bott
 .scaled #saveList{width:min(560px,calc(var(--lw) * .92));max-height:calc(var(--lh) * .4)}.scaled #classList{width:min(1100px,calc(var(--lw) * .96))}.scaled #log{max-width:calc(var(--lw) * .46)}.scaled #keys .box,.scaled #help .box{max-width:calc(var(--lw) * .94);max-height:calc(var(--lh) * .9)}
 #tip.tact{pointer-events:auto;flex-wrap:wrap;justify-content:center}
 #tip .tacts{flex-basis:100%;display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:4px}
-#tpad{position:fixed;inset:0;pointer-events:none;z-index:8}
+#tpad{position:fixed;inset:0 var(--sr,0px) 0 var(--sl,0px);pointer-events:none;z-index:8}
 #tpad .tb{position:absolute;pointer-events:auto;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#f8ecd0;text-shadow:0 1px 2px #000;border:2px solid #8a6a30;box-shadow:0 0 0 2px #000,inset 0 0 14px rgba(0,0,0,.8),0 4px 14px rgba(0,0,0,.6);background:radial-gradient(circle at 45% 38%,#4a3a26,#17110b 75%);overflow:hidden;opacity:.88}
 #tpad .tb b{font-size:22px;line-height:1;position:relative;z-index:1}
 #tpad .tb i{font-style:normal;font-size:11px;color:#d8c8a0;margin-top:2px;position:relative;z-index:1;max-width:90%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

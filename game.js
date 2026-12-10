@@ -1377,26 +1377,54 @@ function allyRetarget(a) {
   for (const o of G.mobs) { if (o.dead || o.hidden) continue; const d = dist(a, o); const ok = a.ranged ? d < a.ranged && los(a, o) : d <= a.r + o.r + 40; if (ok && d < bd) { bd = d; best = o; } }
   if (best) a.tg = best; return best;
 }
+// 盟友相对玩家的“屏幕距离”：<1 表示在画面内（摄像机以玩家为中心，按当前缩放和屏幕尺寸）
+function scrK(x, y) {
+  const p = G.p, z = R.z || 1, dx = x - p.x, dy = y - p.y;
+  // 摄像机让玩家偏下 50px，底部还有约 95px 的状态栏：上方可见范围大，下方小
+  const H = VH || 720, hw = Math.max(320, (VW || 1280) / 2 - 30) / z, sy = (dx + dy) * 0.5, hh = (sy < 0 ? H / 2 + 30 : Math.max(110, H / 2 - 150)) / z;
+  return Math.max(Math.abs(dx - dy) / hw, Math.abs(sy) / hh);
+}
+// 跟随 / 追击时的寻路移动（直线走得通就直走，否则 A*，再不行沿流场）
+function allyGo(a, tx, ty, sp, key) {
+  const d = Math.hypot(tx - a.x, ty - a.y); if (d < 1) return;
+  const dx = (tx - a.x) / d, dy = (ty - a.y) / d;
+  if (clearLine(a.x, a.y, tx, ty, a.r * 0.8)) { a.path = null; a.face = Math.atan2(dy, dx); moveEnt(a, dx * sp, dy * sp); return; }
+  a.pathT = (a.pathT || 0) - G.dtA;
+  if (!a.path || !a.path.length || a.pathT <= 0 || a.pathTg !== key) { a.path = findPath(a.x, a.y, tx, ty); a.pathT = 0.5 + Math.random() * 0.3; a.pathTg = key; }
+  const wp = a.path && a.path[0];
+  if (wp) { const wd = Math.hypot(wp.x - a.x, wp.y - a.y); if (wd < 8) a.path.shift(); else { a.face = Math.atan2(wp.y - a.y, wp.x - a.x); if (!moveEnt(a, (wp.x - a.x) / wd * sp, (wp.y - a.y) / wd * sp)) a.path = null; } }
+  else if (!moveEnt(a, dx * sp, dy * sp)) { const f = flowDir(a); if (f) moveEnt(a, f[0] * sp, f[1] * sp); }
+}
+function allyBlink(a) {
+  const p = G.p; a.blinkT = 0.8; a.offT = 0; a.stuckT = 0; G.fx.push({ type: 'puff', x: a.x, y: a.y, vx: 0, vy: 0, t: 0.35, life: 0.35, c: '#b090ff' });
+  for (let k = 0; k < 12; k++) { const an = Math.random() * 6.283, rr = 30 + Math.random() * 40, nx = p.x + Math.cos(an) * rr, ny = p.y + Math.sin(an) * rr; if (!blocked(nx, ny, a.r * 0.8) && los(p, { x: nx, y: ny })) { a.x = nx; a.y = ny; break; } }
+  a.tg = null; a.path = null; G.fx.push({ type: 'ring', x: a.x, y: a.y, r: 4, maxR: 26, t: 0.3, life: 0.3, c: '#c0a0ff', w: 3 });
+}
 function updateAlly(a, dt) {
-  const p = G.p;
+  const p = G.p; G.dtA = dt;
   a.atkT -= dt; if (a.swing > 0) a.swing -= dt; if (a.castAnim > 0) a.castAnim -= dt; if (a.flash > 0) a.flash -= dt;
   if (a.hitQ && (a.hitQ.t -= dt) <= 0) { const q = a.hitQ; a.hitQ = null; q.fn(); } // 出手瞬间才结算
   a.retarget = (a.retarget || 0) - dt;
   a.hp = Math.min(a.maxhp, a.hp + a.maxhp * 0.015 * dt);
-  if (!a.tg || a.tg.dead || dist(a.tg, p) > 640 || (a.retarget <= 0 && dist(a, a.tg) > 160)) {
+  // 索敌：只打画面内（且离玩家不远）的敌人；目标跑出画面、或盟友自己追出画面就放弃，回到玩家身边
+  const ka = scrK(a.x, a.y), tgK = a.tg && !a.tg.dead ? scrK(a.tg.x, a.tg.y) : 9;
+  if (a.tg && (a.tg.dead || tgK > 1.05 || dist(a.tg, p) > 560 || (ka > 1.1 && tgK > 0.8))) a.tg = null;
+  if (!a.tg && a.backT > 0) a.backT -= dt; // 刚放弃目标：先往回走一会儿再重新索敌
+  else if (!a.tg || (a.retarget <= 0 && dist(a, a.tg) > 160)) {
     a.retarget = 1.2;
     let best = null, bd = 1e9;
-    for (const m of G.mobs) { if (m.dead || (m.hidden && dist(m, a) > 150 && dist(m, p) > 150) || m.state === 'idle' && dist(m, p) > 420) continue; const dp = dist(m, p); if (dp > 560) continue; const d = dist(m, a) + dp * 0.3; if (d < bd) { bd = d; best = m; } }
+    for (const m of G.mobs) { if (m.dead || (m.hidden && dist(m, a) > 150 && dist(m, p) > 150) || m.state === 'idle' && dist(m, p) > 420) continue; const dp = dist(m, p); if (dp > 480 || scrK(m.x, m.y) > 0.9) continue; const d = dist(m, a) + dp * 0.3; if (d < bd) { bd = d; best = m; } }
     if (best && best.state === 'idle') wake(best);
-    a.tg = best;
+    a.tg = best || a.tg;
   }
+  if (a.tg && ka > 1.1 && tgK > 0.8) { a.tg = null; a.backT = 0.8; }
   const dp = dist(a, p);
-  // 索敌 ≤560、保持目标 ≤640、闪回 >680：三个距离一致，避免“跑出去→被拉回→再跑出去”的循环
-  if (dp > 900 || (dp > 680 && (!a.tg || dist(a.tg, p) > 640) && (a.blinkT = (a.blinkT || 0) - dt) <= 0)) {
-    a.blinkT = 0.8; G.fx.push({ type: 'puff', x: a.x, y: a.y, vx: 0, vy: 0, t: 0.35, life: 0.35, c: '#b090ff' });
-    for (let k = 0; k < 8; k++) { const an = Math.random() * 6.283, rr = 30 + Math.random() * 40, nx = p.x + Math.cos(an) * rr, ny = p.y + Math.sin(an) * rr; if (!blocked(nx, ny, a.r * 0.8)) { a.x = nx; a.y = ny; break; } }
-    a.tg = null; a.path = null; G.fx.push({ type: 'ring', x: a.x, y: a.y, r: 4, maxR: 26, t: 0.3, life: 0.3, c: '#c0a0ff', w: 3 });
-  }
+  // 闪回：太远；或离开画面超过 2.5 秒；或远离玩家时卡住超过 1.5 秒
+  a.offT = ka > 1.15 ? (a.offT || 0) + dt : 0;
+  const mv = Math.hypot(a.x - (a.lx ?? a.x), a.y - (a.ly ?? a.y)); a.lx = a.x; a.ly = a.y;
+  a.stuckT = mv < 0.25 && dp > 160 && !a.hitQ && !(a.swing > 0) ? (a.stuckT || 0) + dt : 0;
+  a.blinkT = (a.blinkT || 0) - dt;
+  if (dp > 820 || (a.blinkT <= 0 && (a.offT > 2.5 || a.stuckT > 1.5))) allyBlink(a);
   const sp = a.spd * dt;
   if (a.merc) mercSkillTick(a, dt);
   if (a.whirlT > 0) return;
@@ -1405,15 +1433,7 @@ function updateAlly(a, dt) {
     const inRange = a.ranged ? d < a.ranged && los(a, m) : d <= a.r + m.r + 14;
     if (!inRange) {
       const sp = a.spd * dt * (d > 140 ? 1.7 : 1);
-      let dx = (m.x - a.x) / d, dy = (m.y - a.y) / d; a.face = Math.atan2(dy, dx);
-      if (los(a, m) && clearLine(a.x, a.y, m.x, m.y, a.r * 0.8)) { a.path = null; moveEnt(a, dx * sp, dy * sp); }
-      else {
-        a.pathT = (a.pathT || 0) - dt;
-        if (!a.path || a.pathT <= 0 || a.pathTg !== m) { a.path = findPath(a.x, a.y, m.x, m.y); a.pathT = 0.6; a.pathTg = m; }
-        const wp = a.path && a.path[0];
-        if (wp) { const wd = Math.hypot(wp.x - a.x, wp.y - a.y); if (wd < 8) a.path.shift(); else moveEnt(a, (wp.x - a.x) / wd * sp, (wp.y - a.y) / wd * sp); a.face = Math.atan2(wp.y - a.y, wp.x - a.x); }
-        else if (!moveEnt(a, dx * sp, dy * sp)) { const f = flowDir(a); if (f) moveEnt(a, f[0] * sp, f[1] * sp); }
-      }
+      allyGo(a, m.x, m.y, sp, m);
       a.walk += sp;
     } else if (a.atkT <= 0 && !a.hitQ) {
       a.atkT = a.atkCd / (a.frenzyT > 0 ? 1.6 : 1); a.face = Math.atan2(m.y - a.y, m.x - a.x);
@@ -1434,11 +1454,10 @@ function updateAlly(a, dt) {
   } else {
     const d = dist(a, p);
     if (d > 80) {
-      let dir = null;
-      if (!los(a, p)) dir = flowDir(a);
-      if (!dir) dir = [(p.x - a.x) / d, (p.y - a.y) / d];
-      a.face = Math.atan2(dir[1], dir[0]);
-      moveEnt(a, dir[0] * sp * (d > 200 ? 1.3 : 1), dir[1] * sp * (d > 200 ? 1.3 : 1)); a.walk += sp;
+      // 越远走得越快：至少和玩家一样快，离得远时明显更快，保证追得上
+      const ps = p.d.speed * (p.slowT > 0 ? 0.6 : 1), k = ka > 0.85 || d > 260 ? 1.5 : d > 150 ? 1.2 : 1;
+      const fs = Math.max(a.spd, ps * k, d > 150 ? a.spd * 1.3 : 0) * dt;
+      allyGo(a, p.x, p.y, fs, 'p'); a.walk += fs;
     }
   }
 }

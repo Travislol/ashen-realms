@@ -165,42 +165,117 @@ function makeHudBg() {
   g.strokeStyle = '#a8864a'; g.lineWidth = 2; g.stroke();
   return c;
 }
+const ORB = new Map();
+// 以球心为原点的精灵（石座 + 尖角 / 玻璃高光 + 金属环）
+function orbSpr(k, R0, fn) { const key = k + R0; let s = ORB.get(key); if (s) return s; const H = Math.ceil(R0 * 1.62), c = mkC(H * 2, H * 2), g = c.getContext('2d'); g.translate(H, H); fn(g); s = { c, H }; ORB.set(key, s); return s; }
 function drawOrb(cx, cy, R0, frac, c1, label, sub, t) {
   const f = clamp(frac, 0, 1);
-  // 石座与金属环
-  ctx.fillStyle = rg(ctx, cx, cy, R0 * 0.9, R0 * 1.42, ['#3a3024', '#1a140e', 'rgba(10,8,6,0)']); ctx.beginPath(); ctx.arc(cx, cy, R0 * 1.42, 0, 6.283); ctx.fill();
-  // 装饰尖角（原创纹样）
-  for (const s of [-1, 1]) {
-    ctx.save(); ctx.translate(cx + s * R0 * 0.78, cy - R0 * 0.82); ctx.scale(s, 1);
-    ctx.beginPath(); ctx.moveTo(-8, 10); ctx.quadraticCurveTo(4, -6, 22, -18); ctx.quadraticCurveTo(10, -2, 10, 14); ctx.closePath();
-    ctx.fillStyle = lg(ctx, -8, -18, 22, 14, ['#d8b878', '#7a5a2a', '#2a1a08']); ctx.fill(); ctx.strokeStyle = '#120a04'; ctx.lineWidth = 1.2; ctx.stroke();
-    ctx.restore();
-  }
+  // 石座与装饰尖角（原创纹样）
+  const base = orbSpr('b', R0, g => {
+    g.fillStyle = rg(g, 0, 0, R0 * 0.9, R0 * 1.42, ['#3a3024', '#1a140e', 'rgba(10,8,6,0)']); g.beginPath(); g.arc(0, 0, R0 * 1.42, 0, 6.283); g.fill();
+    for (const s of [-1, 1]) {
+      g.save(); g.translate(s * R0 * 0.78, -R0 * 0.82); g.scale(s, 1);
+      g.beginPath(); g.moveTo(-8, 10); g.quadraticCurveTo(4, -6, 22, -18); g.quadraticCurveTo(10, -2, 10, 14); g.closePath();
+      g.fillStyle = lg(g, -8, -18, 22, 14, ['#d8b878', '#7a5a2a', '#2a1a08']); g.fill(); g.strokeStyle = '#120a04'; g.lineWidth = 1.2; g.stroke();
+      g.restore();
+    }
+  });
+  ctx.drawImage(base.c, cx - base.H, cy - base.H);
+  // 液体（每帧）
   ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, R0, 0, 6.283); ctx.clip();
   ctx.fillStyle = '#080404'; ctx.fillRect(cx - R0, cy - R0, R0 * 2, R0 * 2);
   const top = cy + R0 - 2 * R0 * f;
   ctx.beginPath(); ctx.moveTo(cx - R0, cy + R0);
   for (let x = -R0; x <= R0; x += 4) ctx.lineTo(cx + x, top + Math.sin(x / 9 + t * 2.4) * 2 + Math.sin(x / 5 - t * 3.1) * 1.2);
   ctx.lineTo(cx + R0, cy + R0); ctx.closePath();
-  ctx.fillStyle = rg(ctx, cx - R0 * 0.25, cy - R0 * 0.1, R0 * 0.1, R0 * 1.15, [shade(c1, 70), c1, shade(c1, -120)]); ctx.fill();
-  ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.18;
-  for (let i = 0; i < 3; i++) { ctx.strokeStyle = shade(c1, 80); ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(cx + Math.sin(t * 0.7 + i * 2) * R0 * 0.3, cy + R0 * 0.2, R0 * (0.35 + i * 0.18), t * (0.5 + i * 0.2), t * (0.5 + i * 0.2) + 1.4); ctx.stroke(); }
+  const gk = c1 + '|' + cx + '|' + cy + '|' + R0; let lgr = ORB.get(gk); if (!lgr) { lgr = rg(ctx, cx - R0 * 0.25, cy - R0 * 0.1, R0 * 0.1, R0 * 1.15, [shade(c1, 70), c1, shade(c1, -120)]); ORB.set(gk, lgr); if (ORB.size > 40) ORB.clear(); }
+  ctx.fillStyle = lgr; ctx.fill();
+  ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.18; ctx.strokeStyle = shade(c1, 80); ctx.lineWidth = 6;
+  for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(cx + Math.sin(t * 0.7 + i * 2) * R0 * 0.3, cy + R0 * 0.2, R0 * (0.35 + i * 0.18), t * (0.5 + i * 0.2), t * (0.5 + i * 0.2) + 1.4); ctx.stroke(); }
   ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
-  ctx.fillStyle = rg(ctx, cx, cy, R0 * 0.55, R0, ['rgba(0,0,0,0)', 'rgba(0,0,0,0.65)']); ctx.fillRect(cx - R0, cy - R0, R0 * 2, R0 * 2);
-  ctx.fillStyle = lg(ctx, cx - R0 * 0.6, cy - R0 * 0.85, cx - R0 * 0.1, cy - R0 * 0.2, ['rgba(255,255,255,0.45)', 'rgba(255,255,255,0)']); ctx.beginPath(); ctx.ellipse(cx - R0 * 0.28, cy - R0 * 0.45, R0 * 0.42, R0 * 0.26, -0.5, 0, 6.283); ctx.fill();
-  ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.beginPath(); ctx.ellipse(cx - R0 * 0.42, cy - R0 * 0.55, R0 * 0.08, R0 * 0.05, -0.5, 0, 6.283); ctx.fill();
   ctx.restore();
-  ctx.lineWidth = 7; ctx.strokeStyle = lg(ctx, cx - R0, cy - R0, cx + R0, cy + R0, ['#f0d898', '#8a6a30', '#3a2810', '#b89050']); ctx.beginPath(); ctx.arc(cx, cy, R0 + 3, 0, 6.283); ctx.stroke();
-  ctx.lineWidth = 1.5; ctx.strokeStyle = '#120a04'; ctx.beginPath(); ctx.arc(cx, cy, R0 + 7, 0, 6.283); ctx.stroke(); ctx.beginPath(); ctx.arc(cx, cy, R0 - 0.5, 0, 6.283); ctx.stroke();
-  for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283 + 0.39; ctx.fillStyle = rg(ctx, cx + Math.cos(a) * (R0 + 3) - 0.8, cy + Math.sin(a) * (R0 + 3) - 0.8, 0.2, 3, ['#fff0c0', '#8a6a30']); ctx.beginPath(); ctx.arc(cx + Math.cos(a) * (R0 + 3), cy + Math.sin(a) * (R0 + 3), 2.4, 0, 6.283); ctx.fill(); }
+  // 玻璃暗角、高光与金属环
+  const glass = orbSpr('g', R0, g => {
+    g.save(); g.beginPath(); g.arc(0, 0, R0, 0, 6.283); g.clip();
+    g.fillStyle = rg(g, 0, 0, R0 * 0.55, R0, ['rgba(0,0,0,0)', 'rgba(0,0,0,0.65)']); g.fillRect(-R0, -R0, R0 * 2, R0 * 2);
+    g.fillStyle = lg(g, -R0 * 0.6, -R0 * 0.85, -R0 * 0.1, -R0 * 0.2, ['rgba(255,255,255,0.45)', 'rgba(255,255,255,0)']); g.beginPath(); g.ellipse(-R0 * 0.28, -R0 * 0.45, R0 * 0.42, R0 * 0.26, -0.5, 0, 6.283); g.fill();
+    g.fillStyle = 'rgba(255,255,255,0.8)'; g.beginPath(); g.ellipse(-R0 * 0.42, -R0 * 0.55, R0 * 0.08, R0 * 0.05, -0.5, 0, 6.283); g.fill();
+    g.restore();
+    g.lineWidth = 7; g.strokeStyle = lg(g, -R0, -R0, R0, R0, ['#f0d898', '#8a6a30', '#3a2810', '#b89050']); g.beginPath(); g.arc(0, 0, R0 + 3, 0, 6.283); g.stroke();
+    g.lineWidth = 1.5; g.strokeStyle = '#120a04'; g.beginPath(); g.arc(0, 0, R0 + 7, 0, 6.283); g.stroke(); g.beginPath(); g.arc(0, 0, R0 - 0.5, 0, 6.283); g.stroke();
+    for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283 + 0.39; g.fillStyle = rg(g, Math.cos(a) * (R0 + 3) - 0.8, Math.sin(a) * (R0 + 3) - 0.8, 0.2, 3, ['#fff0c0', '#8a6a30']); g.beginPath(); g.arc(Math.cos(a) * (R0 + 3), Math.sin(a) * (R0 + 3), 2.4, 0, 6.283); g.fill(); }
+  });
+  ctx.drawImage(glass.c, cx - glass.H, cy - glass.H);
   ctx.textAlign = 'center'; ctx.font = 'bold 13px ' + FONT; ctx.fillStyle = '#000'; ctx.fillText(label, cx + 1, cy + 5); ctx.fillStyle = '#f4ead8'; ctx.fillText(label, cx, cy + 4);
   ctx.font = '11px ' + SERIF; ctx.fillStyle = '#c8b890'; ctx.fillText(sub, cx, cy + 20);
 }
-function stoneFrame(x, y, w, h, lit) {
-  ctx.fillStyle = '#0c0906'; ctx.fillRect(x - 3, y - 3, w + 6, h + 6);
-  ctx.fillStyle = lg(ctx, x - 2, y - 2, x + w + 2, y + h + 2, lit ? ['#fff0b0', '#c8a050', '#5a3a10'] : ['#8a7a5a', '#4a3e2a', '#1a140c']); ctx.fillRect(x - 2, y - 2, w + 4, h + 4);
-  ctx.fillStyle = lg(ctx, x, y, x, y + h, ['#16110c', '#221a12']); ctx.fillRect(x, y, w, h);
-  ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(x, y, w, 3); ctx.fillRect(x, y, 3, h);
+function stoneFrame(x, y, w, h, lit, g) {
+  g = g || ctx;
+  g.fillStyle = '#0c0906'; g.fillRect(x - 3, y - 3, w + 6, h + 6);
+  g.fillStyle = lg(g, x - 2, y - 2, x + w + 2, y + h + 2, lit ? ['#fff0b0', '#c8a050', '#5a3a10'] : ['#8a7a5a', '#4a3e2a', '#1a140c']); g.fillRect(x - 2, y - 2, w + 4, h + 4);
+  g.fillStyle = lg(g, x, y, x, y + h, ['#16110c', '#221a12']); g.fillRect(x, y, w, h);
+  g.fillStyle = 'rgba(0,0,0,0.5)'; g.fillRect(x, y, w, 3); g.fillRect(x, y, 3, h);
+}
+// 底部面板（技能栏、经验条、药水、菜单按钮）：内容不变时直接贴缓存图
+// 网页字体加载完成后重画一次（否则缓存里留着后备字体）
+if (document.fonts) { const rb = () => { R.hudKey = null; }; document.fonts.addEventListener && document.fonts.addEventListener('loadingdone', rb); document.fonts.ready.then(rb); }
+function hudPanelKey(p, mana) {
+  let k = VW + '|' + VH + '|' + (window.TOUCH ? 1 : 0) + '|' + p.rskill + '|' + p.lvl + '|' + p.xp + '|' + p.pots.hp + ',' + p.pots.mp + ',' + p.pots.rj + '|' + (p.statPts > 0 ? 1 : 0) + (p.skillPts > 0 ? 1 : 0);
+  for (let i = 0; i < 6; i++) { const id = p.bar && p.bar[i]; if (!id || !SKILLS[id]) { k += '|-'; continue; } const l = skLvl(id); k += '|' + id + l + (l && mana < skMana(SKILLS[id], l) ? 'x' : ''); }
+  return k;
+}
+function bakeHudPanel(p) {
+  const PH = 130, cv2 = R.hudPanel && R.hudPanel.width === VW ? R.hudPanel : mkC(VW, PH), c = cv2.getContext('2d'), list = [];
+  c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv2.width, cv2.height); c.translate(0, PH - VH);
+  const btn = (x, y, w, h, act, arg) => list.push({ x, y, w, h, act, arg });
+  const C = CLASSES[p.cls], S = 46, gap = 9, tw = 6 * S + 5 * gap, x0 = Math.round(VW / 2 - tw / 2), y0 = VH - S - 16;
+  for (let i = 0; i < 6; i++) {
+    const id = p.bar && p.bar[i], x = x0 + i * (S + gap);
+    if (!id || !SKILLS[id]) { stoneFrame(x, y0, S, S, false, c); c.font = 'bold 10px ' + FONT; c.textAlign = 'left'; c.fillStyle = '#6a5a40'; c.fillText(String(i + 1), x + 3, y0 + 11); btn(x, y0, S, S, 'rskill', ''); continue; }
+    const sk = SKILLS[id], l = skLvl(id), sel = p.rskill === id;
+    stoneFrame(x, y0, S, S, sel, c);
+    const ec = sk.color || ELEM[sk.elem || 'phys'].c;
+    if (l) { c.fillStyle = rg(c, x + S * 0.4, y0 + S * 0.38, 2, S * 0.55, [shade(ec, 40), shade(ec, -60), shade(ec, -130)]); c.beginPath(); c.arc(x + S / 2, y0 + S / 2, S * 0.42, 0, 6.283); c.fill(); c.strokeStyle = '#0a0604'; c.lineWidth = 1.5; c.stroke(); }
+    c.font = '24px ' + FONT; c.textAlign = 'center'; c.fillStyle = '#000'; c.fillText(sk.icon, x + S / 2 + 1, y0 + S / 2 + 10);
+    c.fillStyle = !l ? '#3a342a' : p.mana < skMana(sk, l) ? '#a05050' : '#fff8e8'; c.fillText(sk.icon, x + S / 2, y0 + S / 2 + 9);
+    c.font = 'bold 10px ' + FONT; c.textAlign = 'left'; c.fillStyle = '#c8b890'; c.fillText(String(i + 1), x + 3, y0 + 11);
+    if (l) { c.textAlign = 'right'; c.fillStyle = '#ffd060'; c.fillText(String(l), x + S - 3, y0 + S - 4); }
+    btn(x, y0, S, S, 'rskill', id);
+  }
+  // 经验条
+  const xpy = y0 - 16;
+  c.fillStyle = '#070504'; c.fillRect(x0 - 2, xpy - 1, tw + 4, 8);
+  c.fillStyle = lg(c, 0, xpy, 0, xpy + 6, ['#fff0a0', '#c89830', '#6a4a10']); c.fillRect(x0, xpy, tw * Math.min(1, p.xp / xpNext(p.lvl)), 6);
+  c.fillStyle = 'rgba(0,0,0,0.6)'; for (let i = 1; i < 10; i++) c.fillRect(x0 + tw * i / 10, xpy, 1, 6);
+  c.font = '11px ' + SERIF; c.textAlign = 'center'; c.fillStyle = '#d8c8a0';
+  c.fillText(`等级 ${p.lvl}  ·  经验 ${p.xp} / ${xpNext(p.lvl)}${p.rskill ? '  ·  右键：' + SKILLS[p.rskill].n : ''}`, VW / 2, xpy - 5);
+  // 药水
+  const pots = [['hp', 'Q', '#d01818'], ['mp', 'E', '#2040e0'], ['rj', 'R', '#a020c0']];
+  const px0 = x0 - 3 * 44 - 22;
+  pots.forEach(([k, key, pc], i) => {
+    const x = px0 + i * 44; stoneFrame(x, y0 + 6, 38, 40, false, c);
+    drawPotion(c, x + 19, y0 + 27, 1.15, pc, !p.pots[k]);
+    c.font = 'bold 10px ' + FONT; c.textAlign = 'left'; c.fillStyle = '#c8b890'; c.fillText(key, x + 3, y0 + 17);
+    c.textAlign = 'right'; c.fillStyle = '#fff'; c.fillText(String(p.pots[k]), x + 36, y0 + 44);
+    btn(x, y0 + 6, 38, 40, 'pot', k);
+  });
+  const btns = [['角色', 'char', 'C'], ['物品', 'inv', 'I'], ['技能', 'skills', 'K'], ['任务', 'quests', 'J'], ['地图', 'map', 'M'], ['菜单', 'menu', 'Esc']];
+  const tch = !!window.TOUCH, bx0 = x0 + tw + (tch ? 18 : 22);
+  // 手机：按钮更大、不显示快捷键；电脑：右侧显示快捷键
+  const BW = tch ? 60 : 54, BH = tch ? 31 : 19, GX = tch ? 64 : 58, GY = tch ? 35 : 24, by0 = tch ? y0 - 10 : y0 + 4;
+  btns.forEach(([n, act, key], i) => {
+    const x = bx0 + (i % 3) * GX, y = by0 + Math.floor(i / 3) * GY;
+    const alert = (act === 'char' && p.statPts > 0) || (act === 'skills' && p.skillPts > 0);
+    stoneFrame(x, y, BW, BH, alert, c);
+    c.textAlign = 'center'; c.fillStyle = alert ? '#ffe080' : '#d8c8a0';
+    if (tch) { c.font = '15px ' + SERIF; c.fillText(n, x + BW / 2, y + BH / 2 + 5.5); }
+    else {
+      c.font = '12px ' + SERIF; c.fillText(n, x + 18, y + 14);
+      c.font = 'bold 9px ' + FONT; c.textAlign = 'right'; c.fillStyle = alert ? '#ffd060' : '#9a8250'; c.fillText(key, x + BW - 4, y + 13);
+    }
+    btn(x, y, BW, BH, 'menu', act);
+  });
+  R.hudPanel = cv2; R.hudBtns = list;
 }
 function hudBtn(x, y, w, h, act, arg) { G.hud.push({ x, y, w, h, act, arg }); }
 function drawHUD() {
@@ -210,54 +285,11 @@ function drawHUD() {
   const R0 = Math.round(clamp(VH * 0.07, 46, 62));
   drawOrb(R0 + 30, VH - R0 - 18, R0, p.hp / d.maxLife, p.poison ? '#3cb01c' : '#c81414', `${Math.ceil(p.hp)}/${d.maxLife}`, '生命', R.t);
   drawOrb(VW - R0 - 30, VH - R0 - 18, R0, p.mana / d.maxMana, '#2040e0', `${Math.floor(p.mana)}/${d.maxMana}`, '法力', R.t + 1.7);
-  const C = CLASSES[p.cls], S = 46, gap = 9, tw = 6 * S + 5 * gap, x0 = Math.round(VW / 2 - tw / 2), y0 = VH - S - 16;
-  for (let i = 0; i < 6; i++) {
-    const id = p.bar && p.bar[i], x = x0 + i * (S + gap);
-    if (!id || !SKILLS[id]) { stoneFrame(x, y0, S, S, false); ctx.font = 'bold 10px ' + FONT; ctx.textAlign = 'left'; ctx.fillStyle = '#6a5a40'; ctx.fillText(String(i + 1), x + 3, y0 + 11); hudBtn(x, y0, S, S, 'rskill', ''); continue; }
-    const sk = SKILLS[id], l = skLvl(id), sel = p.rskill === id;
-    stoneFrame(x, y0, S, S, sel);
-    const ec = sk.color || ELEM[sk.elem || 'phys'].c;
-    if (l) { ctx.fillStyle = rg(ctx, x + S * 0.4, y0 + S * 0.38, 2, S * 0.55, [shade(ec, 40), shade(ec, -60), shade(ec, -130)]); ctx.beginPath(); ctx.arc(x + S / 2, y0 + S / 2, S * 0.42, 0, 6.283); ctx.fill(); ctx.strokeStyle = '#0a0604'; ctx.lineWidth = 1.5; ctx.stroke(); }
-    ctx.font = '24px ' + FONT; ctx.textAlign = 'center'; ctx.fillStyle = '#000'; ctx.fillText(sk.icon, x + S / 2 + 1, y0 + S / 2 + 10);
-    ctx.fillStyle = !l ? '#3a342a' : p.mana < skMana(sk, l) ? '#a05050' : '#fff8e8'; ctx.fillText(sk.icon, x + S / 2, y0 + S / 2 + 9);
-    ctx.font = 'bold 10px ' + FONT; ctx.textAlign = 'left'; ctx.fillStyle = '#c8b890'; ctx.fillText(String(i + 1), x + 3, y0 + 11);
-    if (l) { ctx.textAlign = 'right'; ctx.fillStyle = '#ffd060'; ctx.fillText(String(l), x + S - 3, y0 + S - 4); }
-    const cd = p.cd[id] || 0; if (cd > 0 && sk.cd) { ctx.fillStyle = 'rgba(0,0,0,0.65)'; ctx.fillRect(x, y0 + S * (1 - cd / sk.cd), S, S * cd / sk.cd); }
-    hudBtn(x, y0, S, S, 'rskill', id);
-  }
-  // 经验条
-  const xpy = y0 - 16;
-  ctx.fillStyle = '#070504'; ctx.fillRect(x0 - 2, xpy - 1, tw + 4, 8);
-  ctx.fillStyle = lg(ctx, 0, xpy, 0, xpy + 6, ['#fff0a0', '#c89830', '#6a4a10']); ctx.fillRect(x0, xpy, tw * Math.min(1, p.xp / xpNext(p.lvl)), 6);
-  ctx.fillStyle = 'rgba(0,0,0,0.6)'; for (let i = 1; i < 10; i++) ctx.fillRect(x0 + tw * i / 10, xpy, 1, 6);
-  ctx.font = '11px ' + SERIF; ctx.textAlign = 'center'; ctx.fillStyle = '#d8c8a0';
-  ctx.fillText(`等级 ${p.lvl}  ·  经验 ${p.xp} / ${xpNext(p.lvl)}${p.rskill ? '  ·  右键：' + SKILLS[p.rskill].n : ''}`, VW / 2, xpy - 5);
-  // 药水
-  const pots = [['hp', 'Q', '#d01818'], ['mp', 'E', '#2040e0'], ['rj', 'R', '#a020c0']];
-  const px0 = x0 - 3 * 44 - 22;
-  pots.forEach(([k, key, c], i) => {
-    const x = px0 + i * 44; stoneFrame(x, y0 + 6, 38, 40, false);
-    drawPotion(ctx, x + 19, y0 + 27, 1.15, c, !p.pots[k]);
-    ctx.font = 'bold 10px ' + FONT; ctx.textAlign = 'left'; ctx.fillStyle = '#c8b890'; ctx.fillText(key, x + 3, y0 + 17);
-    ctx.textAlign = 'right'; ctx.fillStyle = '#fff'; ctx.fillText(String(p.pots[k]), x + 36, y0 + 44);
-    hudBtn(x, y0 + 6, 38, 40, 'pot', k);
-  });
-  const btns = [['角色', 'char', 'C'], ['物品', 'inv', 'I'], ['技能', 'skills', 'K'], ['任务', 'quests', 'J'], ['地图', 'map', 'M'], ['菜单', 'menu', 'Esc']];
-  const tch = !!window.TOUCH, bx0 = x0 + tw + (tch ? 18 : 22);
-  // 手机：按钮更大、不显示快捷键；电脑：右侧显示快捷键
-  const BW = tch ? 60 : 54, BH = tch ? 31 : 19, GX = tch ? 64 : 58, GY = tch ? 35 : 24, by0 = tch ? y0 - 10 : y0 + 4;
-  btns.forEach(([n, act, key], i) => {
-    const x = bx0 + (i % 3) * GX, y = by0 + Math.floor(i / 3) * GY;
-    const alert = (act === 'char' && p.statPts > 0) || (act === 'skills' && p.skillPts > 0);
-    stoneFrame(x, y, BW, BH, alert);
-    ctx.textAlign = 'center'; ctx.fillStyle = alert ? '#ffe080' : '#d8c8a0';
-    if (tch) { ctx.font = '15px ' + SERIF; ctx.fillText(n, x + BW / 2, y + BH / 2 + 5.5); }
-    else {
-      ctx.font = '12px ' + SERIF; ctx.fillText(n, x + 18, y + 14);
-      ctx.font = 'bold 9px ' + FONT; ctx.textAlign = 'right'; ctx.fillStyle = alert ? '#ffd060' : '#9a8250'; ctx.fillText(key, x + BW - 4, y + 13);
-    }
-    hudBtn(x, y, BW, BH, 'menu', act);
-  });
+  const S = 46, gap = 9, tw = 6 * S + 5 * gap, x0 = Math.round(VW / 2 - tw / 2), y0 = VH - S - 16;
+  const hk = hudPanelKey(p, p.mana); if (R.hudKey !== hk || !R.hudPanel) { bakeHudPanel(p); R.hudKey = hk; }
+  ctx.drawImage(R.hudPanel, 0, VH - R.hudPanel.height);
+  for (const b of R.hudBtns) G.hud.push({ ...b });
+  for (let i = 0; i < 6; i++) { const id = p.bar && p.bar[i], sk = id && SKILLS[id]; if (!sk || !sk.cd || !skLvl(id)) continue; const cd = p.cd[id] || 0; if (cd > 0) { const x = x0 + i * (S + gap); ctx.fillStyle = 'rgba(0,0,0,0.65)'; ctx.fillRect(x, y0 + S * (1 - cd / sk.cd), S, S * cd / sk.cd); } }
   // 左上角区域信息
   ctx.textAlign = 'left'; ctx.font = 'bold 16px ' + SERIF;
   const zn = `${ACTS[G.zone.act].n} · ${zoneName(G.zone.act, G.zone.zi)}`;

@@ -18,8 +18,7 @@ if (TCH.on) (function () {
     <div class="tb ts" data-t="alt" style="right:16px"><b>☰</b><i>标签</i></div>
     <div id="tJoy"><div class="jb"></div><div class="jk"></div></div>`;
   document.body.appendChild(pad);
-  const rot = document.createElement('div'); rot.id = 'trot'; rot.innerHTML = '<div style="font-size:54px">⟳</div><div>请将手机横过来游玩</div>';
-  document.body.appendChild(rot);
+  // （竖屏提示层已不需要：竖屏时整体旋转显示）
   const tCast = $('tCast'), tAtk = $('tAtk'), tJoy = $('tJoy'), tKnob = tJoy.querySelector('.jk');
   // ---------- 左下摇杆 ----------
   const JR = 52; // 摇杆可推动半径
@@ -286,8 +285,9 @@ if (TCH.on) (function () {
         else { b.textContent = '✦'; tCast.style.setProperty('--ec', '#6a5a40'); n.textContent = '施放'; tCast.classList.add('off'); }
       }
       const cd = id && sk && sk.cd ? (p.cd[id] || 0) / sk.cd : 0;
-      tCast.querySelector('s').style.height = Math.max(0, Math.min(1, cd)) * 100 + '%';
-      tCast.classList.toggle('nomana', !!(sk && l && p.mana < skMana(sk, l)));
+      const hh = Math.round(Math.max(0, Math.min(1, cd)) * 100), nm = !!(sk && l && p.mana < skMana(sk, l));
+      if (hh !== TCH.cdH) { TCH.cdH = hh; tCast.querySelector('s').style.height = hh + '%'; }
+      if (nm !== TCH.nm) { TCH.nm = nm; tCast.classList.toggle('nomana', nm); }
       if (TCH.alt) keys.Alt = true;
     }
     requestAnimationFrame(tick);

@@ -962,12 +962,13 @@ function renderFig(L, st, sc, opts, out) {
   return { c: dst, ax: ax + 2, ay: ay + 2, w: W, h: H };
 }
 let FTMP = null, FIG_LAST = null;
+const TCH_PINCH = () => typeof TCH !== 'undefined' && !!TCH.pinch;
 // sx/sy 为脚底屏幕坐标，scale 为整体缩放
 function drawFigure(L, st, sx, sy, scale, opts = {}) {
   if (!L.skin) L = Object.assign({}, L, { skin: L.bone || '#c8c0b0' });
   if (st.th == null) st = Object.assign({}, st, { th: st.left ? Math.PI : 0 });
   if (opts.lying) st = Object.assign({}, st, { th: st.left ? Math.PI : 0 });
-  const sc = Math.round(scale * FIG_K * 40) / 40; FIG_LAST = null;
+  const sc0 = Math.round(scale * FIG_K * 40) / 40, sc = TCH_PINCH() ? Math.round(sc0 * 6) / 6 : sc0, sk = sc0 / sc; FIG_LAST = null;
   const reach = 90 * sc; if (sx < -reach || sx > VW + reach || sy < -20 || sy > VH + reach * 1.2) return;
   let f;
   {
@@ -986,11 +987,11 @@ function drawFigure(L, st, sx, sy, scale, opts = {}) {
       if (FC_BYTES > FC_MAX || FCACHE.size > 1400) for (const [k, o] of FCACHE) { if (o === f) continue; FCACHE.delete(k); FC_BYTES -= o.c.width * o.c.height * 4; o.c.width = o.c.height = 0; if (FC_BYTES < FC_MAX * 0.85 && FCACHE.size <= 1200) break; }
     }
   }
-  const X = Math.round(sx - f.ax), Y = Math.round(sy - f.ay); FIG_LAST = f;
+  const X = Math.round(sx - f.ax * sk), Y = Math.round(sy - f.ay * sk), DW = f.w * sk, DH = f.h * sk; FIG_LAST = f;
   ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
   if (opts.alpha != null) ctx.globalAlpha = opts.alpha;
-  ctx.drawImage(f.c, 0, 0, f.w, f.h, X, Y, f.w, f.h);
-  if (opts.hover) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = (opts.alpha ?? 1) * 0.35; ctx.drawImage(f.c, 0, 0, f.w, f.h, X, Y, f.w, f.h); }
+  ctx.drawImage(f.c, 0, 0, f.w, f.h, X, Y, DW, DH);
+  if (opts.hover) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = (opts.alpha ?? 1) * 0.35; ctx.drawImage(f.c, 0, 0, f.w, f.h, X, Y, DW, DH); }
   ctx.restore();
 }
 function figHeight(L) { return (L.t === 'beast' ? (L.bear ? 32 : 26) : L.t === 'beetle' || L.t === 'scorpion' ? 18 : L.t === 'spider' ? 22 : 58) * FIG_K; }

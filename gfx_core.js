@@ -58,7 +58,14 @@ function noiseC(w, h, rng) {
   for (let i = 0; i < d.data.length; i += 4) { const v = rng() * 255; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255; }
   g.putImageData(d, 0, 0); return c;
 }
-function blot(g, x, y, r, c, a) { g.fillStyle = rg(g, x, y, 0, r, [col(c, 0, a), col(c, 0, 0)]); g.beginPath(); g.arc(x, y, r, 0, 6.283); g.fill(); }
+const BLOT = new Map();
+function blotSpr(c) {
+  let s = BLOT.get(c); if (s) return s;
+  if (BLOT.size > 96) BLOT.clear();
+  s = document.createElement('canvas'); s.width = s.height = 128; const g = s.getContext('2d');
+  g.fillStyle = rg(g, 64, 64, 0, 64, [col(c, 0, 1), col(c, 0, 0)]); g.fillRect(0, 0, 128, 128); BLOT.set(c, s); return s;
+}
+function blot(g, x, y, r, c, a) { if (r <= 0 || a <= 0) return; const ga = g.globalAlpha; g.globalAlpha = ga * Math.min(1, a); g.drawImage(blotSpr(c), x - r, y - r, r * 2, r * 2); g.globalAlpha = ga; }
 function pebble(g, x, y, r, c, rng) {
   g.fillStyle = 'rgba(0,0,0,0.3)'; g.beginPath(); g.ellipse(x + r * 0.4, y + r * 0.4, r * 1.1, r * 0.8, 0, 0, 6.283); g.fill();
   g.fillStyle = col(c, rng() * 30 - 15); g.beginPath(); g.ellipse(x, y, r, r * 0.75, rng() * 3, 0, 6.283); g.fill();

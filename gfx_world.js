@@ -17,25 +17,28 @@ function updateParts(dt) {
 // ---------- 地面层（等距变换下以世界坐标绘制） ----------
 function drawGround() {
   groundT(ctx);
-  for (const d of R.decals) { ctx.globalAlpha = d.a * Math.min(1, d.t / 3); blot(ctx, d.x, d.y, d.r, d.c, 1); }
+  const [x0, y0, x1, y1] = R.vb || [-1e9, -1e9, 1e9, 1e9], vis = (x, y, r) => x + r > x0 && x - r < x1 && y + r > y0 && y - r < y1;
+  for (const d of R.decals) { if (!vis(d.x, d.y, d.r)) continue; ctx.globalAlpha = d.a * Math.min(1, d.t / 3); blot(ctx, d.x, d.y, d.r, d.c, 1); }
   ctx.globalAlpha = 1;
   // 尸体血泊
-  for (const c of G.corpses) { if (c.shape === 'skeleton' || c.shape === 'ghost') continue; const g = c.t0 != null ? Math.min(1, (c.t0 - c.t) / 2.5) : 1; ctx.globalAlpha = Math.min(1, c.t / 5) * 0.75 * g; blot(ctx, c.x, c.y, c.r * (0.6 + g * 1.1), c.elem === 'poison' ? '#1a3a06' : '#4a0404', 0.9); }
+  for (const c of G.corpses) { if (c.shape === 'skeleton' || c.shape === 'ghost' || !vis(c.x, c.y, 60)) continue; const g = c.t0 != null ? Math.min(1, (c.t0 - c.t) / 2.5) : 1; ctx.globalAlpha = Math.min(1, c.t / 5) * 0.75 * g; blot(ctx, c.x, c.y, c.r * (0.6 + g * 1.1), c.elem === 'poison' ? '#1a3a06' : '#4a0404', 0.9); }
   ctx.globalAlpha = 1;
   drawGroundFx(); groundT(ctx);
   // 精英光环与阴影
   const shadow = (x, y, r) => { ctx.fillStyle = 'rgba(0,0,0,0.42)'; ctx.beginPath(); ctx.ellipse(x + 3, y + 3, r * 1.15, r * 1.15, 0, 0, 6.283); ctx.fill(); };
   const byId = new Map(); for (const m of G.mobs) if (m.elite) byId.set(m.id, m);
   for (const m of G.mobs) {
+    if (!vis(m.x, m.y, 80)) continue;
     if (m.elite) { const c = m.elite === 1 ? '#5070ff' : m.elite === 2 ? '#e0b040' : '#ff3010'; ctx.globalCompositeOperation = 'lighter'; blot(ctx, m.x, m.y, m.r * 2.2, c, 0.28 + Math.sin(R.t * 4) * 0.06); ctx.globalCompositeOperation = 'source-over'; }
     if (!m.hidden) eliteRing(m, byId);
     if (m.ampT > 0) { ctx.strokeStyle = 'rgba(220,30,70,0.7)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(m.x, m.y, m.r * 1.5, 0, 6.283); ctx.stroke(); }
     shadow(m.x, m.y, m.r);
   }
-  for (const a of G.allies) { blot(ctx, a.x, a.y, a.r * 1.8, '#40ff60', 0.12); shadow(a.x, a.y, a.r); }
+  for (const a of G.allies) { if (!vis(a.x, a.y, 40)) continue; blot(ctx, a.x, a.y, a.r * 1.8, '#40ff60', 0.12); shadow(a.x, a.y, a.r); }
   if (!G.p.dead) shadow(G.p.x, G.p.y, G.p.r * (1 - (G.p.z || 0) / 120));
   // 物件地面部分
   for (const o of G.objs) {
+    if (!vis(o.x, o.y, 120)) continue;
     if (o.type === 'wp') {
       ctx.fillStyle = rg(ctx, o.x, o.y, 4, 34, ['#6a6a78', '#4a4a56', '#2a2a32']); ctx.beginPath(); ctx.arc(o.x, o.y, 32, 0, 6.283); ctx.fill(); ctx.strokeStyle = OL; ctx.lineWidth = 2; ctx.stroke();
       ctx.strokeStyle = '#8a8a96'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(o.x, o.y, 26, 0, 6.283); ctx.stroke();
@@ -234,21 +237,24 @@ function collectLights() {
   for (const tr of G.traps) L.push({ x: tr.x, y: tr.y, r: 70, i: 0.6, c: '255,250,120' });
   return L;
 }
+const LSPR = new Map();
+function lightSpr(c) { let s = LSPR.get(c); if (s) return s; s = mkC(96, 96); const g = s.getContext('2d'); g.fillStyle = rg(g, 48, 48, 0, 48, [`rgba(${c},1)`, `rgba(${c},0)`]); g.fillRect(0, 0, 96, 96); LSPR.set(c, s); return s; }
 function drawLighting(lights) {
-  if (!R.light || R.light.width !== VW || R.light.height !== VH) { R.light = mkC(VW, VH); R.lctx = R.light.getContext('2d'); }
-  const lc = R.lctx; lc.globalCompositeOperation = 'source-over'; lc.clearRect(0, 0, VW, VH);
-  lc.fillStyle = `rgba(4,3,8,${R.amb})`; lc.fillRect(0, 0, VW, VH);
+  const LW2 = Math.ceil(VW / 2), LH2 = Math.ceil(VH / 2);
+  if (!R.light || R.light.width !== LW2 || R.light.height !== LH2) { R.light = mkC(LW2, LH2); R.lctx = R.light.getContext('2d'); }
+  const lc = R.lctx; lc.setTransform(1, 0, 0, 1, 0, 0); lc.globalCompositeOperation = 'source-over'; lc.clearRect(0, 0, LW2, LH2);
+  lc.fillStyle = `rgba(4,3,8,${R.amb})`; lc.fillRect(0, 0, LW2, LH2); lc.setTransform(0.5, 0, 0, 0.5, 0, 0);
   lc.globalCompositeOperation = 'destination-out';
   for (const L of lights) {
     const [sx, sy] = iso(L.x, L.y); const rr = L.r * R.z; if (sx < -rr || sx > VW + rr || sy < -rr || sy > VH + rr) continue;
     lc.save(); lc.translate(sx, sy - 14 * R.z); lc.scale(1, 0.66);
     lc.fillStyle = rg(lc, 0, 0, 0, rr, [`rgba(0,0,0,${L.i})`, `rgba(0,0,0,${L.i * 0.7})`, 'rgba(0,0,0,0)']); lc.fillRect(-rr, -rr, rr * 2, rr * 2); lc.restore();
   }
-  screenT(ctx); ctx.drawImage(R.light, 0, 0);
+  screenT(ctx); ctx.drawImage(R.light, 0, 0, LW2 * 2, LH2 * 2);
   ctx.globalCompositeOperation = 'lighter';
   for (const L of lights) if (L.c) {
     const [sx, sy] = iso(L.x, L.y); const rr = L.r * R.z * 0.7; if (sx < -rr || sx > VW + rr || sy < -rr || sy > VH + rr) continue;
-    ctx.save(); ctx.translate(sx, sy - 10 * R.z); ctx.scale(1, 0.66); ctx.fillStyle = rg(ctx, 0, 0, 0, rr, [`rgba(${L.c},${0.2 * L.i})`, `rgba(${L.c},0)`]); ctx.fillRect(-rr, -rr, rr * 2, rr * 2); ctx.restore();
+    ctx.save(); ctx.translate(sx, sy - 10 * R.z); ctx.scale(1, 0.66); ctx.globalAlpha = 0.2 * L.i; ctx.drawImage(lightSpr(L.c), -rr, -rr, rr * 2, rr * 2); ctx.restore();
   }
   ctx.globalCompositeOperation = 'source-over';
 }
@@ -298,6 +304,7 @@ function drawWorld() {
   // 地面
   groundT(ctx); ctx.imageSmoothingEnabled = true;
   drawFloorChunks(m, minX, minY, maxX, maxY);
+  R.vb = [minX, minY, maxX, maxY];
   drawGround();
   drawParts(false);
   // 排序层

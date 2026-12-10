@@ -497,6 +497,7 @@ function nearFloor(tx, ty, minR = 0, maxR = 8) {
 }
 
 // A* 寻路
+const FP = {};
 function findPath(x0, y0, x1, y1) {
   const m = G.map, w = m.w, h = m.h;
   if (clearLine(x0, y0, x1, y1, G.p.r * 0.8)) return [{ x: x1, y: y1 }];
@@ -506,7 +507,8 @@ function findPath(x0, y0, x1, y1) {
     for (let r = 1; r < 4 && !found; r++) for (const [dx, dy] of D8) if (!solidT(gx + dx * r, gy + dy * r)) { gx += dx * r; gy += dy * r; found = true; x1 = tcx(gx); y1 = tcx(gy); break; }
     if (!found) return null;
   }
-  const N = w * h; const gs = new Float32Array(N).fill(1e9); const came = new Int32Array(N).fill(-1); const closed = new Uint8Array(N);
+  const N = w * h; if (!FP.gs || FP.gs.length !== N) { FP.gs = new Float32Array(N); FP.came = new Int32Array(N); FP.closed = new Uint8Array(N); }
+  const gs = FP.gs.fill(1e9), came = FP.came.fill(-1), closed = FP.closed.fill(0);
   const heap = []; const push = (i, f) => { heap.push([f, i]); let c = heap.length - 1; while (c > 0) { const p = (c - 1) >> 1; if (heap[p][0] <= heap[c][0]) break; [heap[p], heap[c]] = [heap[c], heap[p]]; c = p; } };
   const pop = () => { const top = heap[0]; const last = heap.pop(); if (heap.length) { heap[0] = last; let c = 0; for (;;) { const l = c * 2 + 1, r = l + 1; let s = c; if (l < heap.length && heap[l][0] < heap[s][0]) s = l; if (r < heap.length && heap[r][0] < heap[s][0]) s = r; if (s === c) break; [heap[s], heap[c]] = [heap[c], heap[s]]; c = s; } } return top; };
   const si = sy * w + sx, gi = gy * w + gx; gs[si] = 0; push(si, 0);
@@ -1396,7 +1398,8 @@ function allyGo(a, tx, ty, sp, key) {
   const dx = (tx - a.x) / d, dy = (ty - a.y) / d;
   if (clearLine(a.x, a.y, tx, ty, a.r * 0.8)) { a.path = null; a.face = Math.atan2(dy, dx); moveEnt(a, dx * sp, dy * sp); return; }
   a.pathT = (a.pathT || 0) - G.dtA;
-  if (!a.path || !a.path.length || a.pathT <= 0 || a.pathTg !== key) { a.path = findPath(a.x, a.y, tx, ty); a.pathT = 0.5 + Math.random() * 0.3; a.pathTg = key; }
+  a.pathCD = (a.pathCD || 0) - G.dtA;
+  if ((!a.path || !a.path.length || a.pathT <= 0 || a.pathTg !== key) && a.pathCD <= 0) { a.path = findPath(a.x, a.y, tx, ty); a.pathT = 0.5 + Math.random() * 0.3; a.pathTg = key; a.pathCD = 0.15; }
   const wp = a.path && a.path[0];
   if (wp) { const wd = Math.hypot(wp.x - a.x, wp.y - a.y); if (wd < 8) a.path.shift(); else { a.face = Math.atan2(wp.y - a.y, wp.x - a.x); if (!moveEnt(a, (wp.x - a.x) / wd * sp, (wp.y - a.y) / wd * sp)) a.path = null; } }
   else if (!moveEnt(a, dx * sp, dy * sp)) { const f = flowDir(a); if (f) moveEnt(a, f[0] * sp, f[1] * sp); }

@@ -506,7 +506,9 @@ function drawTexts() {
     }
     ctx.font = 'bold ' + Math.round(sz) + 'px ' + FONT;
     if (t.crit) {
-      ctx.save(); ctx.shadowColor = '#ff6000'; ctx.shadowBlur = 14;
+      ctx.save(); const ga = ctx.globalAlpha;
+      ctx.globalAlpha = ga * 0.22; ctx.lineWidth = 13; ctx.strokeStyle = '#ff6000'; ctx.strokeText(t.s, xx, yy);
+      ctx.globalAlpha = ga * 0.4; ctx.lineWidth = 8; ctx.strokeText(t.s, xx, yy); ctx.globalAlpha = ga;
       ctx.lineWidth = 4; ctx.strokeStyle = '#4a0c00'; ctx.strokeText(t.s, xx, yy);
       const g = ctx.createLinearGradient(0, yy - sz, 0, yy); g.addColorStop(0, '#fff6b0'); g.addColorStop(0.5, '#ffd000'); g.addColorStop(1, '#ff7a00');
       ctx.fillStyle = g; ctx.fillText(t.s, xx, yy); ctx.restore();
@@ -866,8 +868,8 @@ function combineGems() {
   renderPanels();
 }
 function claimQuest(Q) {
-  const p = G.p, pr = prog(); const R = Q.reward;
-  if (!Q || pr.q[Q.id] !== 2) return; // 只有“已完成·未领奖”才能领取，防止重复领奖
+  if (!Q) return; const p = G.p, pr = prog(); const R = Q.reward;
+  if (pr.q[Q.id] !== 2) return; // 只有“已完成·未领奖”才能领取，防止重复领奖
   if (R.skill) p.skillPts += R.skill; if (R.stat) p.statPts += R.stat; if (R.res) p.bonus.res += R.res; if (R.life) p.bonus.life += R.life;
   if (R.gold) p.gold += R.gold * (1 + p.diff);
   if (R.item) { const it = lootItem(zoneLvl(Q.act, Q.zone) + 3, R.item, 0.85); const f = invFree(); if (f >= 0) p.inv[f] = it; else dropAt(p, it); addMsg('获得：' + it.name, RAR[it.rarity].c); }

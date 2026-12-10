@@ -38,7 +38,7 @@
     LW = Math.max(1000, Math.min(1300, Math.round(500 * a / b))); K = a / LW; LH = Math.round(b / K);
     // 排版坐标下左右两侧要避开的宽度（旋转显示时：排版左 = 屏幕上，排版右 = 屏幕下）
     var I = insets(); SL = Math.round((ROT ? I.t : I.l) / K); SR = Math.round((ROT ? I.b : I.r) / K);
-    var st = de.style; st.setProperty('--sl', SL + 'px'); st.setProperty('--sr', SR + 'px'); st.setProperty('--k', K); st.setProperty('--lw', LW + 'px'); st.setProperty('--lh', LH + 'px'); st.setProperty('--rw', w + 'px');
+    var st = de.style; st.setProperty('--pz', Math.max(0.95, Math.min(1.15, (LW - SL - SR - 24) / 860)).toFixed(3)); st.setProperty('--sl', SL + 'px'); st.setProperty('--sr', SR + 'px'); st.setProperty('--k', K); st.setProperty('--lw', LW + 'px'); st.setProperty('--lh', LH + 'px'); st.setProperty('--rw', w + 'px');
     de.classList.toggle('scaled', K !== 1 || ROT); de.classList.toggle('rot', ROT);
     window.scrollTo(0, 0);
   }
@@ -138,7 +138,7 @@ canvas{display:block;cursor:crosshair}
 .panel::-webkit-scrollbar{width:8px}.panel::-webkit-scrollbar-thumb{background:#3a2e1e}
 #left{left:10px;width:400px}
 #inv{right:10px;width:432px}
-html.phone #left{left:calc(10px + var(--sl,0px) / 1.15)}html.phone #inv{right:calc(10px + var(--sr,0px) / 1.15)}
+html.phone #left{left:calc(10px + var(--sl,0px) / var(--pz,1.15))}html.phone #inv{right:calc(10px + var(--sr,0px) / var(--pz,1.15))}
 .ph{display:flex;justify-content:space-between;align-items:center;font-family:"Noto Serif SC","Songti SC","SimSun",Georgia,serif;font-weight:600;font-size:18px;color:#e8c880;text-shadow:0 2px 2px #000;border-bottom:1px solid var(--line);padding-bottom:6px;margin-bottom:8px}
 .ph .x{cursor:pointer;color:var(--dim);padding:0 4px}.ph .x:hover{color:#fff}
 .pts{color:var(--gold2)}
@@ -271,16 +271,16 @@ html.phone #left{left:calc(10px + var(--sl,0px) / 1.15)}html.phone #inv{right:ca
 .gtip{font-size:13px;line-height:1.7;margin-top:2px}
 .touch .konly{display:none}
 /* 手机：面板整体放大（文字、格子、按钮一起变大），提示框文字加大 */
-.phone .panel{zoom:1.15;max-height:calc((var(--lh, 100vh) - 20px) / 1.15)}
+.phone .panel{zoom:var(--pz,1.15);max-height:calc((var(--lh, 100vh) - 20px) / var(--pz,1.15))}
 .phone #tip{font-size:15.5px;line-height:1.5;max-width:760px}.phone #tip .tn{font-size:18px}.phone #tip .dim{font-size:13.5px}.phone #tip .gemln{font-size:14px}.phone #tip .tipcol{min-width:250px}.touch #guideQ{font-size:16px}.touch #guideBody{user-select:none;-webkit-user-select:none}
 /* 触屏 */
 .touch body{-webkit-touch-callout:none;-webkit-user-select:none;touch-action:manipulation}
 .touch canvas{touch-action:none}
 .touch .panel{max-height:calc(var(--lh, 100vh) - 20px);-webkit-overflow-scrolling:touch}
-.touch .plus{width:34px;height:34px;font-size:18px}
+.touch .plus{width:38px;height:38px;font-size:19px}
 .touch .ph .x{padding:4px 12px;font-size:22px}
 .touch #tip{max-height:calc(var(--lh, 100vh) * .96);overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
-html.phone .panel{max-height:calc((var(--lh, 100vh) - 20px) / 1.15);padding-bottom:14px;overscroll-behavior:contain}
+html.phone .panel{max-height:calc((var(--lh, 100vh) - 20px) / var(--pz,1.15));padding-bottom:14px;overscroll-behavior:contain}
 .touch .btn{min-height:40px;font-size:14px;line-height:1.3;padding:8px 14px}
 .touch .gamb .btn,.touch .wps .btn,.touch .btn.pot{min-height:0;font-size:12px}
 #tip.tact .tacts{position:sticky;bottom:-8px;background:rgba(6,4,3,.97);padding:6px 0 2px;margin-bottom:-2px}
@@ -304,7 +304,7 @@ html.phone .panel{max-height:calc((var(--lh, 100vh) - 20px) / 1.15);padding-bott
 #tpad .tcast.nomana b{color:#ff9090}
 #tpad .tatk{width:68px;height:68px;right:134px;bottom:106px}
 #tpad .tatk b{font-size:28px}
-#tpad .ts{width:48px;height:48px;bottom:272px}
+#tpad .ts{width:52px;height:52px;bottom:270px}
 #tJoy{position:absolute;pointer-events:auto;left:34px;bottom:132px;width:132px;height:132px;border-radius:50%}
 #tJoy .jb{position:absolute;inset:0;border-radius:50%;border:2px solid rgba(200,168,96,.55);background:radial-gradient(circle,rgba(40,30,18,.25),rgba(10,7,4,.55) 70%);box-shadow:0 0 0 2px rgba(0,0,0,.5),inset 0 0 18px rgba(0,0,0,.7);opacity:.75}
 #tJoy .jk{position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px 0 0 -29px;border-radius:50%;border:2px solid #8a6a30;background:radial-gradient(circle at 42% 36%,#6a5434,#241a10 75%);box-shadow:0 0 0 2px #000,0 4px 10px rgba(0,0,0,.6);opacity:.85}

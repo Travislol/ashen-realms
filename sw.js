@@ -1,6 +1,6 @@
 // 离线缓存：同一版本的所有文件一起缓存、一起更新，避免新旧代码混用；没网时也能打开。
 // VER 由 上传到GitHub.bat 在每次上传时自动改成当前时间。
-const VER = 'ar-20261209-2318';
+const VER = 'ar-20261210-0013';
 const FILES = ['./', 'index.html', 'manifest.json', 'icon-180.png', 'icon-512.png',
   'data.js', 'game.js', 'gfx_core.js', 'gfx_props.js', 'gfx_fig.js', 'gfx_world.js', 'gfx_fx.js', 'gfx_gear.js', 'gfx_hud.js', 'gfx_gearicon.js',
   'gfx_detail.js', 'gfx_detail2.js', 'gfx_town.js', 'gfx_towntheme.js', 'gfx_wild.js', 'gfx_dungeon.js', 'gfx_dungeon2.js', 'audio.js', 'ui.js', 'guide.js', 'touch.js'];

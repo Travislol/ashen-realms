@@ -575,6 +575,18 @@ function flowDir(e) {
 // ================= 区域加载 =================
 function zoneLvl(act, zi) { if (zi < 0) return 1; return Math.min(99, ACTS[act].zones[zi].lvl + G.p.diff * 30); }
 function zoneName(act, zi) { return zi < 0 ? ACTS[act].town : ACTS[act].zones[zi].n; }
+// 首领传送门的位置：离首领倒下处（掉落物堆）150~240 远、站得下、走得到，并尽量远离地上的物品，避免捡装备时误点进传送门
+function portalSpot(cx, cy) {
+  let best = null, bs = -1e9;
+  for (const d of [190, 160, 220, 240, 150]) for (let k = 0; k < 16; k++) {
+    const a = k / 16 * 6.283, x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d;
+    if (blocked(x, y, 18) || !los({ x: cx, y: cy }, { x, y })) continue;
+    let near = 1e9; for (const it of G.items) near = Math.min(near, Math.hypot(it.x - x, it.y - y));
+    const sc = Math.min(near, 200) - Math.abs(d - 190) * 0.3; if (sc > bs) { bs = sc; best = [x, y]; }
+  }
+  if (best) return best;
+  const [tx, ty] = nearFloor(Math.floor(cx / TILE), Math.floor(cy / TILE), 3, 8); return [tcx(tx), tcx(ty)];
+}
 function addObj(o) { o.r = o.r || 14; G.objs.push(o); return o; }
 function loadZone(act, zi, arrive) {
   const p = G.p;
@@ -659,7 +671,7 @@ function loadZone(act, zi, arrive) {
       const Q = QUESTS.find(q => q.act === act && q.target === 'boss');
       const b = spawnMob(Z.boss, ex, ey, lvl + 3, 3, { q: Q.id });
       b.home = { x: ex, y: ey };
-      if ((pr.q[Q.id] || 0) >= 2) { const [tx, ty] = nearFloor(m.exit.tx + 2, m.exit.ty, 1, 4); addObj({ type: 'bossportal', n: act < 4 ? '前往 ' + ACTS[act + 1].n : '返回 ' + A.town, x: tcx(tx), y: tcx(ty), r: 22 }); }
+      if ((pr.q[Q.id] || 0) >= 2) { const [bx, by] = portalSpot(ex, ey); addObj({ type: 'bossportal', n: act < 4 ? '前往 ' + ACTS[act + 1].n : '返回 ' + A.town, x: bx, y: by, r: 22 }); }
     }
     if (G.portal && G.portal.act === act && G.portal.zi === zi) addObj({ type: 'tp', n: '城镇传送门 → ' + A.town, x: G.portal.x, y: G.portal.y, r: 18 });
     pr.wps[act + ':' + zi] = 1;
@@ -1083,7 +1095,7 @@ function killMob(m, noCorpse) {
       else if (p.diff < 2 && p.maxDiff <= p.diff) { p.maxDiff = p.diff + 1; addMsg(`已解锁 ${DIFFS[p.maxDiff]} 难度！可在传送点切换。`, '#ff6040'); }
       else if (p.diff === 2) addMsg('你征服了地狱难度！灰烬国度永远铭记你的名字。', '#ff6040');
       if (!G.objs.some(o => o.type === 'bossportal'))
-        { let bx = m.x, by = m.y; if (blocked(bx, by, 12)) { const [tx, ty] = nearFloor(Math.floor(m.x / TILE), Math.floor(m.y / TILE), 0, 4); bx = tcx(tx); by = tcx(ty); } addObj({ type: 'bossportal', n: G.zone.act < 4 ? '前往 ' + ACTS[G.zone.act + 1].n : '返回 ' + ACTS[G.zone.act].town, x: bx, y: by, r: 22 }); }
+        { const [bx, by] = portalSpot(m.x, m.y); addObj({ type: 'bossportal', n: G.zone.act < 4 ? '前往 ' + ACTS[G.zone.act + 1].n : '返回 ' + ACTS[G.zone.act].town, x: bx, y: by, r: 22 }); }
       G.fx.push({ type: 'ring', x: m.x, y: m.y, r: 10, maxR: 300, t: 1.2, life: 1.2, c: '#ffd700', w: 8 });
     }
     saveGame(); refreshUI();

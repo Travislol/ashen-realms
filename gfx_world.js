@@ -47,9 +47,10 @@ function drawGround() {
       for (let i = 0; i < 8; i++) { const a = R.t * 0.6 + i * 0.785; ctx.fillStyle = `rgba(150,200,255,${gl})`; ctx.fillRect(o.x + Math.cos(a) * 20 - 2, o.y + Math.sin(a) * 20 - 2, 4, 4); }
       blot(ctx, o.x, o.y, 22, '#4080ff', 0.35); ctx.globalCompositeOperation = 'source-over';
     } else if (o.type === 'exit' || o.type === 'back') {
-      ctx.fillStyle = rg(ctx, o.x, o.y, 2, 26, ['#000000', '#0a0806', 'rgba(20,16,12,0.9)']); ctx.beginPath(); ctx.arc(o.x, o.y, 24, 0, 6.283); ctx.fill();
-      ctx.strokeStyle = o.type === 'exit' ? '#8a7650' : '#6a6a72'; ctx.lineWidth = 4; ctx.stroke(); ctx.strokeStyle = OL; ctx.lineWidth = 1; ctx.stroke();
-      for (let i = 0; i < 4; i++) { ctx.fillStyle = `rgba(80,70,60,${0.6 - i * 0.13})`; ctx.fillRect(o.x - 16 + i * 4, o.y - 14 + i * 7, 32 - i * 8, 3); }
+      const ex = o.type === 'exit';
+      ctx.fillStyle = rg(ctx, o.x, o.y, 6, 30, ['#4a443c', '#3a352e', 'rgba(30,26,22,0.0)']); ctx.beginPath(); ctx.arc(o.x, o.y, 30, 0, 6.283); ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(o.x, o.y, 22, 0, 6.283); ctx.stroke();
+      ctx.globalCompositeOperation = 'lighter'; blot(ctx, o.x + 8, o.y + 8, 30, ex ? '#ffb850' : '#8fa8e0', 0.22 + Math.sin(R.t * 2) * 0.06); ctx.globalCompositeOperation = 'source-over';
     } else if (o.type === 'tp' || o.type === 'bossportal') {
       ctx.globalCompositeOperation = 'lighter'; blot(ctx, o.x, o.y, 40, o.type === 'tp' ? '#3070ff' : '#ff5010', 0.45); ctx.globalCompositeOperation = 'source-over';
     }
@@ -124,8 +125,25 @@ function drawObjUp(o) {
     }
     case 'wp': { ctx.globalCompositeOperation = 'lighter'; const y = -22 + Math.sin(R.t * 2) * 3; ctx.fillStyle = rg(ctx, 0, y, 0, 12, ['rgba(180,220,255,0.9)', 'rgba(60,120,255,0)']); ctx.beginPath(); ctx.arc(0, y, 12, 0, 6.283); ctx.fill(); ctx.fillStyle = '#e0f0ff'; ctx.beginPath(); ctx.moveTo(0, y - 6); ctx.lineTo(3, y); ctx.lineTo(0, y + 6); ctx.lineTo(-3, y); ctx.fill(); if (Math.random() < 0.3) part({ x: o.x + (Math.random() - 0.5) * 30, y: o.y + (Math.random() - 0.5) * 30, z: 2, vz: 40, t: 1, s: 2, c: '#80b8ff', drag: 1 }); break; }
     case 'exit': case 'back': {
-      for (const sxp of [-1, 1]) { ctx.save(); ctx.translate(sxp * 22, -2 + sxp * 0); isoBox(ctx, 6, 6, 34, '#6a6258', '#4a443c', '#2e2a24'); ctx.restore(); }
-      ctx.translate(0, -34); isoBox(ctx, 6, 50, 6, '#7a7266', '#4a443c', '#2e2a24');
+      const ex = o.type === 'exit', gc = ex ? '255,190,90' : '150,175,225', W = 17, H = 34, gl = 0.4 + Math.sin(R.t * 2) * 0.12;
+      // 门洞
+      const hole = () => { ctx.beginPath(); ctx.moveTo(-W, 0); ctx.lineTo(-W, -H); ctx.arc(0, -H, W, Math.PI, 0); ctx.lineTo(W, 0); ctx.closePath(); };
+      hole(); ctx.fillStyle = lg(ctx, 0, -H - W, 0, 0, ['#030202', '#0a0806', '#16120d']); ctx.fill();
+      ctx.save(); hole(); ctx.clip();
+      // 向下延伸的台阶（越往里越窄越暗）
+      for (let i = 0; i < 7; i++) { const y = -1 - i * 5.2, w = W - i * 1.5, k = 1 - i / 7; ctx.fillStyle = `rgb(${70 * k + 14 | 0},${62 * k + 12 | 0},${52 * k + 10 | 0})`; ctx.fillRect(-w, y - 2, w * 2, 2); ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(-w, y, w * 2, 3.2); }
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = rg(ctx, 0, -12, 2, 30, [`rgba(${gc},${gl})`, `rgba(${gc},${gl * 0.35})`, `rgba(${gc},0)`]); ctx.fillRect(-W, -H - W, W * 2, H + W);
+      ctx.restore();
+      // 两侧石柱
+      for (const sx of [-1, 1]) { ctx.save(); ctx.translate(sx * (W + 3), 0); isoBox(ctx, 6, 6, H, '#8a8274', '#5e574c', '#3a352e'); ctx.restore(); }
+      // 拱圈：石块 + 拱心石
+      ctx.lineWidth = 7; ctx.strokeStyle = lg(ctx, -W, -H - W, W, -H, ['#9a9284', '#6a6458', '#4a443a']); ctx.beginPath(); ctx.arc(0, -H, W + 3, Math.PI, 0); ctx.stroke();
+      ctx.lineWidth = 1; ctx.strokeStyle = OL; ctx.beginPath(); ctx.arc(0, -H, W + 6.5, Math.PI, 0); ctx.stroke(); ctx.beginPath(); ctx.arc(0, -H, W - 0.5, Math.PI, 0); ctx.stroke();
+      ctx.strokeStyle = 'rgba(20,16,12,0.8)'; for (let i = 1; i < 6; i++) { const a = Math.PI + i * Math.PI / 6; ctx.beginPath(); ctx.moveTo(Math.cos(a) * (W - 0.5), -H + Math.sin(a) * (W - 0.5)); ctx.lineTo(Math.cos(a) * (W + 6.5), -H + Math.sin(a) * (W + 6.5)); ctx.stroke(); }
+      poly(ctx, [[-4, -H - W - 8], [4, -H - W - 8], [3, -H - W + 1], [-3, -H - W + 1]], ex ? '#c8a860' : '#a8a8b4', OL, 1);
+      // 拱心石上的小符号：前进 ▼ / 返回 ▲
+      ctx.fillStyle = ex ? '#4a3410' : '#30303a'; ctx.beginPath(); if (ex) { ctx.moveTo(-1.8, -H - W - 5.5); ctx.lineTo(1.8, -H - W - 5.5); ctx.lineTo(0, -H - W - 2); } else { ctx.moveTo(-1.8, -H - W - 2.5); ctx.lineTo(1.8, -H - W - 2.5); ctx.lineTo(0, -H - W - 6); } ctx.fill();
       break;
     }
     case 'tp': case 'bossportal': {
@@ -229,6 +247,7 @@ function collectLights() {
   for (const o of G.objs) {
     if (o.type === 'wp') L.push({ x: o.x, y: o.y, r: 170, i: 0.8, c: '90,150,255' });
     if (o.type === 'tp') L.push({ x: o.x, y: o.y, r: 200, i: 0.9, c: '90,150,255' });
+    if (o.type === 'exit' || o.type === 'back') L.push({ x: o.x, y: o.y, r: 120, i: 0.55, c: o.type === 'exit' ? '255,190,90' : '150,175,225' });
     if (o.type === 'bossportal') L.push({ x: o.x, y: o.y, r: 220, i: 0.9, c: '255,110,40' });
     if (o.type === 'shrine' && !o.used) L.push({ x: o.x, y: o.y, r: 130, i: 0.7, c: '120,180,255' });
     if (o.type === 'quest' && !o.used) L.push({ x: o.x, y: o.y, r: 140, i: 0.7, c: '255,210,90' });

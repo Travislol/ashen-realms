@@ -18,29 +18,51 @@
   var de = document.documentElement; de.classList.add('touch');
   if (Math.min(screen.width, screen.height) >= 700) return; // 平板：原生尺寸即可
   de.classList.add('phone');
-  var K = 1, LW = 0, LH = 0;
+  // 竖着拿手机时（包括开着竖屏锁定），把整个游戏顺时针转 90° 显示：手机向左横过来就是正常的横屏画面。
+  // ROT=true 时：排版坐标 (lx, ly) ↔ 屏幕坐标 (sx, sy)：sx = W - ly·K，sy = lx·K
+  var K = 1, LW = 0, LH = 0, ROT = false, RW = 0;
   var gd = function (o, n) { for (var p = o; p; p = Object.getPrototypeOf(p)) { var d = Object.getOwnPropertyDescriptor(p, n); if (d) return d; } return null; };
   var dW = gd(window, 'innerWidth'), dH = gd(window, 'innerHeight');
   var realW = function () { return dW && dW.get ? dW.get.call(window) : de.clientWidth; };
   var realH = function () { return dH && dH.get ? dH.get.call(window) : de.clientHeight; };
   function fit() {
-    var w = realW(), h = realH();
-    if (w > h) { LW = Math.max(1000, Math.min(1300, Math.round(500 * w / h))); K = w / LW; LH = Math.round(h / K); }
-    else { K = 1; LW = w; LH = h; } // 竖屏：显示“请横屏”提示
-    var st = de.style; st.setProperty('--k', K); st.setProperty('--lw', LW + 'px'); st.setProperty('--lh', LH + 'px');
-    de.classList.toggle('scaled', K !== 1);
+    var w = realW(), h = realH(); ROT = h > w; RW = w;
+    var a = Math.max(w, h), b = Math.min(w, h); // 横屏的长边 / 短边
+    LW = Math.max(1000, Math.min(1300, Math.round(500 * a / b))); K = a / LW; LH = Math.round(b / K);
+    var st = de.style; st.setProperty('--k', K); st.setProperty('--lw', LW + 'px'); st.setProperty('--lh', LH + 'px'); st.setProperty('--rw', w + 'px');
+    de.classList.toggle('scaled', K !== 1 || ROT); de.classList.toggle('rot', ROT);
     window.scrollTo(0, 0);
   }
   fit();
   window.__uiK = function () { return K; };
+  window.__uiRot = function () { return ROT; };
   // 窗口尺寸 → 排版尺寸
   Object.defineProperty(window, 'innerWidth', { configurable: true, get: function () { return LW; } });
   Object.defineProperty(window, 'innerHeight', { configurable: true, get: function () { return LH; } });
   // 触摸 / 鼠标坐标、元素位置 → 排版坐标
-  function patch(proto, name) { var d = proto && Object.getOwnPropertyDescriptor(proto, name); if (!d || !d.get) return; Object.defineProperty(proto, name, { configurable: true, enumerable: d.enumerable, get: function () { return d.get.call(this) / K; } }); }
-  ['clientX', 'clientY', 'pageX', 'pageY'].forEach(function (n) { patch(MouseEvent.prototype, n); if (window.Touch) patch(Touch.prototype, n); });
+  function patchXY(proto, nx, ny) {
+    var dx = proto && Object.getOwnPropertyDescriptor(proto, nx), dy = proto && Object.getOwnPropertyDescriptor(proto, ny); if (!dx || !dx.get || !dy || !dy.get) return;
+    Object.defineProperty(proto, nx, { configurable: true, enumerable: dx.enumerable, get: function () { return ROT ? dy.get.call(this) / K : dx.get.call(this) / K; } });
+    Object.defineProperty(proto, ny, { configurable: true, enumerable: dy.enumerable, get: function () { return ROT ? (RW - dx.get.call(this)) / K : dy.get.call(this) / K; } });
+  }
+  [MouseEvent.prototype, window.Touch && Touch.prototype].forEach(function (P) { patchXY(P, 'clientX', 'clientY'); patchXY(P, 'pageX', 'pageY'); });
   var gb = Element.prototype.getBoundingClientRect;
-  Element.prototype.getBoundingClientRect = function () { var r = gb.call(this); if (K === 1) return r; return new DOMRect(r.left / K, r.top / K, r.width / K, r.height / K); };
+  Element.prototype.getBoundingClientRect = function () {
+    var r = gb.call(this); if (K === 1 && !ROT) return r;
+    if (ROT) return new DOMRect(r.top / K, (RW - r.right) / K, r.height / K, r.width / K);
+    return new DOMRect(r.left / K, r.top / K, r.width / K, r.height / K);
+  };
+  // 旋转显示时，系统的滑动方向和画面方向不一致：面板 / 说明框的滚动由我们按排版坐标自己处理
+  var sc = null;
+  function scroller(el) { for (; el && el !== document.body; el = el.parentElement) { var s = getComputedStyle(el); if (/(auto|scroll)/.test(s.overflowY) && el.scrollHeight > el.clientHeight + 1) return el; } return null; }
+  addEventListener('touchstart', function (e) { if (!ROT || e.touches.length !== 1) { sc = null; return; } var t = e.touches[0], el = scroller(e.target); sc = el ? { el: el, y: t.clientY, x: t.clientX, moved: false } : null; }, { capture: true, passive: true });
+  addEventListener('touchmove', function (e) {
+    if (!ROT || !sc || e.touches.length !== 1) return; var t = e.touches[0], dy = t.clientY - sc.y;
+    if (!sc.moved && Math.abs(dy) < 6 && Math.abs(t.clientX - sc.x) < 6) return;
+    sc.moved = true; sc.el.scrollTop -= dy; sc.y = t.clientY; e.preventDefault();
+  }, { capture: true, passive: false });
+  // 旋转显示时阻止系统自己的页面滚动 / 回弹
+  addEventListener('touchmove', function (e) { if (ROT && !sc && e.cancelable) e.preventDefault(); }, { passive: false });
   // 尺寸变化时重新计算；此监听先于游戏自身的 resize 注册，保证游戏拿到的是新尺寸
   addEventListener('resize', fit);
   // iOS 全屏模式旋转时，resize 事件会在尺寸真正变完之前就发出，之后不再通知，游戏画布就停在旧尺寸。
@@ -247,6 +269,7 @@ html.phone .panel{max-height:calc((var(--lh, 100vh) - 20px) / 1.15);padding-bott
 #tip .tacts .btn{flex:1 1 0;min-width:110px;max-width:220px;margin:0}
 .phone #tip .dense{font-size:13.5px}.phone #tip .tipcmp .tipcol{max-width:340px}
 .scaled body{position:fixed;left:0;top:0;width:var(--lw);height:var(--lh);transform:scale(var(--k));transform-origin:0 0;overflow:hidden}
+.rot body{transform:translateX(var(--rw)) rotate(90deg) scale(var(--k))}
 .scaled #saveList{width:min(560px,calc(var(--lw) * .92));max-height:calc(var(--lh) * .4)}.scaled #classList{width:min(1100px,calc(var(--lw) * .96))}.scaled #log{max-width:calc(var(--lw) * .46)}.scaled #keys .box,.scaled #help .box{max-width:calc(var(--lw) * .94);max-height:calc(var(--lh) * .9)}
 #tip.tact{pointer-events:auto;flex-wrap:wrap;justify-content:center}
 #tip .tacts{flex-basis:100%;display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:4px}
@@ -269,7 +292,7 @@ html.phone .panel{max-height:calc((var(--lh, 100vh) - 20px) / 1.15);padding-bott
 #tJoy.on .jb{opacity:1;border-color:rgba(255,208,96,.8)}#tJoy.on .jk{opacity:1;border-color:#ffd060}
 #tpad .ts b{font-size:17px}#tpad .ts i{font-size:10px;margin-top:0}
 #trot{display:none;position:fixed;inset:0;z-index:100;background:#0a0705;color:#e0c890;font-size:20px;flex-direction:column;align-items:center;justify-content:center;gap:16px;font-family:"Noto Serif SC","Songti SC",serif}
-@media (orientation:portrait){.phone #trot{display:flex}}
+/* 竖屏时整体旋转显示（见开头的脚本），不再需要“请横屏”提示 */
 .tonly{display:none}.touch .tonly{display:block}
 .touch .screen{justify-content:flex-start}.touch .screen>:first-child{margin-top:auto}.touch .screen>:last-child{margin-bottom:auto}
 .phone #classList{grid-template-columns:repeat(7,1fr);gap:6px}.phone .ccard{padding:8px 6px}.phone .cd{font-size:11px}.phone .cic{width:46px;height:46px;font-size:22px}.phone #create h2{margin:4px 0}

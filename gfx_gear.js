@@ -50,6 +50,7 @@ function gearTheme(it) {
   if (has('spellPct', 'allSkills', 'fcr')) return 'arcane';
   return 'gold';
 }
+const GEAR_SPIKY = ['fire', 'blood', 'chaos', 'bone', 'shadow', 'light'];
 function gearSets(eq) {
   const cnt = {}; for (const k in eq) { const it = eq[k]; if (it && it.rarity === 'set' && it.set) cnt[it.set] = (cnt[it.set] || 0) + 1; }
   let best = null, bn = 0; for (const k in cnt) if (cnt[k] > bn) { bn = cnt[k]; best = k; }
@@ -86,8 +87,11 @@ function gearDecorate(L, eq) {
       L.cape = L.cape ? gearMix(L.cape, T.m, 0.55) : gearMix(T.m, '#140c0a', 0.45); L.capeTrim = T.c;
     }
   }
-  const gl = eq.gloves, gt = gearTheme(gl); if (gt) { const T = GEAR_THEME[gt]; L.glove = gearMix(L.glove || '#8a8a90', T.m, 0.6); L.gloveGlow = T.c; }
-  const bo = eq.boots, bt = gearTheme(bo); if (bt) { const T = GEAR_THEME[bt]; L.boot = shade(gearMix(L.boot || '#5a5a60', T.m, 0.6), -25); }
+  const gl = eq.gloves, gt = gearTheme(gl); if (gt) { const T = GEAR_THEME[gt]; L.glove = gearMix(L.glove || '#8a8a90', T.m, 0.6); L.gloveGlow = T.c; L.gloveSp = GEAR_SPIKY.includes(gt) ? 1 : 0; }
+  const bo = eq.boots, bt = gearTheme(bo); if (bt) { const T = GEAR_THEME[bt]; L.boot = shade(gearMix(L.boot || '#5a5a60', T.m, 0.6), -25); L.bootGlow = T.c; L.bootMetal = gearMix('#b4b8c4', T.m, 0.55); L.bootSp = GEAR_SPIKY.includes(bt) ? 1 : 0; L.bootWing = ['wind', 'holy', 'gold'].includes(bt) ? 1 : 0; }
+  // 戒指：戒指 1 戴在持武器的手上，戒指 2 戴在另一只手上
+  const rg2 = it => { if (!it) return 0; const th = gearTheme(it); return th ? [GEAR_THEME[th].c, 1] : [it.rarity === 'rare' ? '#ffe066' : '#7b8cff', 0]; };
+  const r1 = rg2(eq.ring1), r2 = rg2(eq.ring2); if (r1 || r2) L.rings = [r1, r2];
   const am = eq.amulet, amt = gearTheme(am); if (amt) L.amulet = GEAR_THEME[amt].c;
   return L;
 }
@@ -357,8 +361,62 @@ function gearHelmSpikes(c, L) {
       c.beginPath(); for (let i = 0; i < 3; i++) { const a = -Math.PI / 2 + i * 2.094; const a2 = a + 2.094 * 1; c.moveTo(q[0] + Math.cos(a) * 3.4, q[1] + Math.sin(a) * 3.4); c.lineTo(q[0] + Math.cos(a2) * 3.4, q[1] + Math.sin(a2) * 3.4); } c.stroke(); c.restore();
     }
   };
+  // 手套：前臂上的喇叭形护手（发光边 + 符文点），指节护板，部分主题带尖刺
+  let FT = 0; const s_t = () => FT; // 手部绘制拿不到动画时间：由紧挨着先画的手臂记下
+  const baseArm = drawArm;
+  drawArm = function (c, L, s, J, side, dk) {
+    FT = s.t || 0;
+    baseArm(c, L, s, J, side, dk);
+    if (!L.gloveGlow || L.t === 'skel' || L.robe) return;
+    const b = L.bulk || 1, P = k => [lerp(J.E[0], J.H[0], k), lerp(J.E[1], J.H[1], k)], far = dk < -20, gc = L.gloveGlow;
+    const m = shade(L.glove, dk);
+    segP(c, P(0.5), P(0.9), 2.75 * b, 2.05 * b, m, true); // 护手主体：靠肘一端张开
+    const R0 = P(0.5), ex = J.H[0] - J.E[0], ey = J.H[1] - J.E[1], el = Math.hypot(ex, ey) || 1, nx = -ey / el, ny = ex / el;
+    c.save(); c.globalCompositeOperation = 'lighter';
+    c.strokeStyle = col(gc, 30, far ? 0.35 : 0.9); c.lineWidth = 0.55; c.beginPath(); c.moveTo(R0[0] + nx * 2.7 * b, R0[1] + ny * 2.7 * b); c.lineTo(R0[0] - nx * 2.7 * b, R0[1] - ny * 2.7 * b); c.stroke();
+    const R1 = P(0.7); fdot(c, R1[0], R1[1], 0.65, col(gc, 60, 0.95)); glowDot(c, R1[0], R1[1], 2.6, gc, far ? 0.2 : 0.45);
+    c.restore();
+    if (L.gloveSp && !far) for (const sd of [1, -1]) { const q = P(0.6); poly(c, [[q[0] + nx * sd * 2.4, q[1] + ny * sd * 2.4], [q[0] + nx * sd * 4.6 - ex / el * 0.8, q[1] + ny * sd * 4.6 - ey / el * 0.8], [q[0] + nx * sd * 2.2 + ex / el * 1.6, q[1] + ny * sd * 2.2 + ey / el * 1.6]], metalF(c, q[0], q[1], 2, m), 'rgba(0,0,0,0.45)', 0.25); }
+  };
   const baseHand = drawHand;
-  drawHand = function (c, L, J, dk) { baseHand(c, L, J, dk); if (L.gloveGlow) glowDot(c, J.H[0], J.H[1], 3, L.gloveGlow, dk < -20 ? 0.25 : 0.5); };
+  drawHand = function (c, L, J, dk) {
+    baseHand(c, L, J, dk);
+    const far = dk < -20, b = L.bulk || 1;
+    if (L.gloveGlow) {
+      c.beginPath(); c.ellipse(J.H[0], J.H[1] - 0.3, 1.5 * b, 0.75 * b, 0, 0, 6.283); pathFill(c, metalF(c, J.H[0], J.H[1], 1.6, shade(L.glove, dk + 30)), 0.25); // 指节护板
+      glowDot(c, J.H[0], J.H[1], 3.6, L.gloveGlow, far ? 0.3 : 0.65);
+    }
+    const rg = L.rings && L.rings[J.side === 1 ? 0 : 1];
+    if (rg) { // 戒指：手指上的一圈金环 + 宝石；暗金 / 套装戒指会发光、偶尔闪一下星芒
+      const x = J.H[0] + 0.9 * VC, y = J.H[1] + 0.9;
+      c.strokeStyle = far ? '#7a6230' : '#e8c060'; c.lineWidth = 0.55; c.beginPath(); c.ellipse(x, y, 0.95, 0.55, 0, 0, 6.283); c.stroke();
+      fdot(c, x, y - 0.5, 0.55, rg[0]);
+      if (rg[1]) {
+        glowDot(c, x, y - 0.5, far ? 2.4 : 3.6, rg[0], far ? 0.35 : 0.8);
+        const tw = Math.max(0, Math.sin(s_t() * 2.6 + J.side * 1.7)); if (tw > 0.75 && !far) { const k = (tw - 0.75) * 4 * 2.6; c.save(); c.globalCompositeOperation = 'lighter'; c.strokeStyle = col(rg[0], 80, 0.9); c.lineWidth = 0.35; c.beginPath(); c.moveTo(x - k, y - 0.5); c.lineTo(x + k, y - 0.5); c.moveTo(x, y - 0.5 - k); c.lineTo(x, y - 0.5 + k); c.stroke(); c.restore(); }
+      }
+    }
+  };
+  // 战靴：主题护胫（发光边线）、护膝（宝石）、发光靴尖；部分主题带尖刺或脚踝小翼
+  const baseLeg = drawLeg;
+  drawLeg = function (c, L, g, r, dk) {
+    baseLeg(c, L, g, r, dk);
+    if (!L.bootGlow || L.t === 'skel' || L.hoof) return;
+    const b = L.bulk || 1, far = dk < -20, gc = L.bootGlow, m = shade(L.bootMetal, dk);
+    const K = PP(g.kx, g.ky, r), A = PP(g.fx, g.fy, r), at = k => [lerp(K[0], A[0], k), lerp(K[1], A[1], k)];
+    segP(c, at(0.22), at(0.92), 2.15 * b, 2.35 * b, m, true); // 护胫
+    c.save(); c.globalCompositeOperation = 'lighter'; c.strokeStyle = col(gc, 20, far ? 0.3 : 0.8); c.lineWidth = 0.45;
+    const p0 = at(0.28), p1 = at(0.88); c.beginPath(); c.moveTo(p0[0] + 0.6 * VC, p0[1]); c.lineTo(p1[0] + 0.6 * VC, p1[1]); c.stroke(); c.restore();
+    const KP = PP(g.kx + 0.9, g.ky - 0.4, r); c.beginPath(); c.ellipse(KP[0], KP[1], 2.4 * b, 2.2 * b, 0, 0, 6.283); pathFill(c, metalF(c, KP[0], KP[1], 2.6, m), 0.35);
+    fdot(c, KP[0], KP[1], 0.8, col(gc, 50, 1)); glowDot(c, KP[0], KP[1], 2.8, gc, far ? 0.25 : 0.6);
+    if (L.bootSp && !far) poly(c, [[KP[0] - 1, KP[1] - 1.4], [KP[0] + 1.4 * VC, KP[1] - 4.4], [KP[0] + 1.2, KP[1] - 1]], metalF(c, KP[0], KP[1] - 3, 2, m), 'rgba(0,0,0,0.45)', 0.25);
+    const tilt = -g.sa * 0.45, toe = [Math.cos(tilt), Math.sin(tilt)], T0 = PP(g.fx + toe[0] * 4, g.fy + 1 + toe[1] * 4, r);
+    // 金属靴面 + 发光的靴尖边线
+    const F0 = PP(g.fx + toe[0] * 0.6, g.fy + 0.6 + toe[1] * 0.6, r); segP(c, F0, T0, 1.75 * b, 1.35 * b, m, true);
+    c.save(); c.globalCompositeOperation = 'lighter'; c.strokeStyle = col(gc, 30, far ? 0.3 : 0.85); c.lineWidth = 0.45; c.beginPath(); c.moveTo(F0[0], F0[1] - 1.2); c.lineTo(T0[0], T0[1] - 0.9); c.stroke(); c.restore();
+    glowDot(c, T0[0], T0[1], 2.6, gc, far ? 0.25 : 0.6);
+    if (L.bootWing) { const W0 = PP(g.fx - 1, g.fy - 0.4, r), dir = -Math.sign(VC || 1); c.beginPath(); c.moveTo(W0[0], W0[1]); c.quadraticCurveTo(W0[0] + dir * 3.2, W0[1] - 3.6, W0[0] + dir * 4.8, W0[1] - 2.2); c.quadraticCurveTo(W0[0] + dir * 3, W0[1] - 1.2, W0[0] + dir * 3.6, W0[1] + 0.2); c.quadraticCurveTo(W0[0] + dir * 1.8, W0[1] - 0.2, W0[0], W0[1] + 0.6); c.closePath(); pathFill(c, lg(c, W0[0], W0[1] - 3, W0[0], W0[1] + 1, ['#ffffff', shade(gc, 20), shade(gc, -50)]), 0.3); }
+  };
 }
 
 // ---------- 实时效果：粒子 + 套装光环 ----------

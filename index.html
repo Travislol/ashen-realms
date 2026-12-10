@@ -109,6 +109,12 @@ canvas{display:block;cursor:crosshair}
 .srow span:first-child{width:50px}.srow b{width:40px;color:#fff}
 .plus{margin-left:auto;background:#3a2e10;border:1px solid var(--gold);color:var(--gold2);width:24px;height:24px;cursor:pointer;font-weight:bold;flex:none}
 .plus:hover{background:#5a4618}
+.plus:disabled{opacity:.3;cursor:default}
+.plus.minus{background:#2a1410;border-color:#a05040;color:#f09080}.plus.nm{margin-left:4px}
+.srow b{width:64px}.pendv{color:#5ee05e;font-style:normal;font-weight:bold;margin-left:4px;font-size:12px}
+.skbtns{display:flex;flex-direction:column;gap:4px;flex:none}.skbtns .plus{margin-left:0}
+.pendbar{position:sticky;top:-10px;z-index:3;display:flex;gap:8px;align-items:center;background:#22190c;border:1px solid var(--gold);box-shadow:0 4px 14px rgba(0,0,0,.8);padding:6px 8px;margin:6px 0}
+.pendbar span{margin-right:auto;color:var(--gold2)}.pendbar b{color:#5ee05e}
 .kv{display:grid;grid-template-columns:1fr 1fr;gap:2px 14px}
 .kv div{display:flex;justify-content:space-between}.kv b{color:#fff;font-weight:normal}
 .equip{display:grid;grid-template-columns:repeat(3,1fr);grid-template-areas:"helm amulet ." "weapon armor offhand" "ring1 belt ring2" "gloves . boots";gap:4px;justify-items:center;margin-bottom:8px}
@@ -128,7 +134,7 @@ canvas{display:block;cursor:crosshair}
 .cell.pend{outline:2px solid var(--gold2)}
 .cell img{width:100%;height:100%;pointer-events:none;image-rendering:auto}
 .cell .so{position:absolute;bottom:0;right:2px;font-size:8px;font-style:normal;color:#bbb;letter-spacing:-1px}
-.gold{margin-top:8px;color:#e0c060}
+.goldv{margin-top:8px;color:#e0c060}
 .hint{font-size:11px;color:var(--dim);margin-top:4px}
 /* 技能 */
 .skc{display:flex;gap:8px;border:1px solid #2e2416;background:#130f0a;padding:8px;margin:6px 0;cursor:pointer;align-items:flex-start}
@@ -162,9 +168,15 @@ canvas{display:block;cursor:crosshair}
 .wps{display:grid;grid-template-columns:1fr 1fr;gap:4px}
 .wps .btn{text-align:left;font-size:12px}.wps .btn span{color:var(--dim);float:right}
 /* 提示 */
-#tip{position:fixed;z-index:50;pointer-events:none;background:rgba(6,4,3,.95);border:1px solid #6a5028;box-shadow:0 0 0 1px #000,0 8px 24px rgba(0,0,0,.8);padding:8px 12px;font-size:13px;line-height:1.55;text-align:center;max-width:620px;display:flex;gap:14px;align-items:flex-start}
+#tip{position:fixed;z-index:50;pointer-events:none;background:rgba(6,4,3,.95);border:1px solid #6a5028;box-shadow:0 0 0 1px #000,0 8px 24px rgba(0,0,0,.8);padding:8px 12px;font-size:13px;line-height:1.55;text-align:center;max-width:700px;display:flex;gap:14px;align-items:flex-start}
 #tip>div:not(.tipcol){}
 .tipcol{min-width:220px}.tipcol.cur{border-left:1px solid #3a2e1e;padding-left:12px;opacity:.85}
+.tipcmp{display:flex;flex-direction:column;gap:6px}.tipcols{display:flex;gap:14px;align-items:stretch}.tipcmp .tipcol{flex:1 1 0;max-width:300px}
+.tiph{font-size:11px;letter-spacing:3px;color:var(--dim);border-bottom:1px solid #2a2216;margin-bottom:3px}.tiph.new{color:var(--gold2)}
+.tipdiff{border-top:1px solid #4a3a22;padding-top:4px}.tipdiff .tiph{border:0}
+.dgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px 18px;text-align:left}
+#tip .dup{color:#5ee05e}#tip .ddn{color:#ff6a5a}
+#tip .dense{font-size:12px;line-height:1.36}#tip .dense .tn{font-size:14px}
 #tip .tn{font-size:15px;font-weight:bold}
 #tip .aff{color:#7b8cff}
 #tip .sock{color:#aaa}
@@ -227,8 +239,13 @@ canvas{display:block;cursor:crosshair}
 .touch .panel{max-height:calc(var(--lh, 100vh) - 20px);-webkit-overflow-scrolling:touch}
 .touch .plus{width:34px;height:34px;font-size:18px}
 .touch .ph .x{padding:4px 12px;font-size:22px}
-.touch .btn{padding:9px 14px}
-.touch #tip{max-height:calc(var(--lh, 100vh) * .96);overflow:auto}
+.touch #tip{max-height:calc(var(--lh, 100vh) * .96);overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+html.phone .panel{max-height:calc((var(--lh, 100vh) - 20px) / 1.15);padding-bottom:14px;overscroll-behavior:contain}
+.touch .btn{min-height:40px;font-size:14px;line-height:1.3;padding:8px 14px}
+.touch .gamb .btn,.touch .wps .btn,.touch .btn.pot{min-height:0;font-size:12px}
+#tip.tact .tacts{position:sticky;bottom:-8px;background:rgba(6,4,3,.97);padding:6px 0 2px;margin-bottom:-2px}
+#tip .tacts .btn{flex:1 1 0;min-width:110px;max-width:220px;margin:0}
+.phone #tip .dense{font-size:13.5px}.phone #tip .tipcmp .tipcol{max-width:340px}
 .scaled body{position:fixed;left:0;top:0;width:var(--lw);height:var(--lh);transform:scale(var(--k));transform-origin:0 0;overflow:hidden}
 .scaled #saveList{width:min(560px,calc(var(--lw) * .92));max-height:calc(var(--lh) * .4)}.scaled #classList{width:min(1100px,calc(var(--lw) * .96))}.scaled #log{max-width:calc(var(--lw) * .46)}.scaled #keys .box,.scaled #help .box{max-width:calc(var(--lw) * .94);max-height:calc(var(--lh) * .9)}
 #tip.tact{pointer-events:auto;flex-wrap:wrap;justify-content:center}

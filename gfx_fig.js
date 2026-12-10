@@ -701,7 +701,7 @@ function armJoints(L, ang, side) {
   const ex = sx + Math.sin(a1) * UAL, ey = sy + Math.cos(a1) * UAL;
   const hx = ex + Math.sin(a1 + a2) * FAL, hy = ey + Math.cos(a1 + a2) * FAL;
   const rs = side * 5.0 * b, re = side * 5.7 * b, rh = side * (5.4 - Math.max(0, Math.sin(a1 + a2)) * 1.6) * b;
-  return { S: PP(sx, sy, rs), E: PP(ex, ey, re), H: PP(hx, hy, rh), d: (DP(sx, rs) + DP(hx, rh)) / 2, hx, hy, rh };
+  return { S: PP(sx, sy, rs), E: PP(ex, ey, re), H: PP(hx, hy, rh), d: (DP(sx, rs) + DP(hx, rh)) / 2, hx, hy, rh, side };
 }
 function drawArm(c, L, s, J, side, dk) {
   const b = L.bulk || 1;

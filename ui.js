@@ -361,7 +361,7 @@ addEventListener('keydown', e => {
   if (e.code === 'Escape') {
     if ($('keys').classList.contains('show')) { $('keys').classList.remove('show'); return; }
     if ($('help').classList.contains('show')) { $('help').classList.remove('show'); return; }
-    if (G.ui.left || G.ui.inv) { G.ui.left = null; G.ui.inv = false; G.pendingGem = null; renderPanels(); }
+    if (G.ui.left || G.ui.inv) { pendDrop(null); G.ui.left = null; G.ui.inv = false; G.pendingGem = null; renderPanels(); }
     else toggleMenu();
     return;
   }
@@ -562,12 +562,14 @@ function hudClick(x, y) {
 function openLeft(kind, arg) {
   let k = kind;
   if (kind === 'npc') k = { quest: 'quest', shop: 'shop', smith: 'smith', gamble: 'gamble', merc: 'merc' }[arg.role];
+  pendDrop(k);
   G.ui.left = { kind: k, npc: arg };
   if (k === 'shop') ensureShop();
   if (['shop', 'stash', 'smith', 'gamble', 'merc'].includes(k)) G.ui.inv = true;
   renderPanels();
 }
-function closeLeft() { if (!G) return; G.ui.left = null; G.pendingGem = null; renderPanels(); }
+function pendDrop(k) { if (G && G.pend && G.pend.k !== k) { if (pendSum(G.pend.st) + pendSum(G.pend.sk)) addMsg('未确认的加点已取消', '#aaa'); G.pend = null; } }
+function closeLeft() { if (!G) return; pendDrop(null); G.ui.left = null; G.pendingGem = null; renderPanels(); }
 function toggleLeft(k) { if (G.ui.left && G.ui.left.kind === k) closeLeft(); else openLeft(k); }
 function refreshUI() { if (G && G.map) renderPanels(); }
 function renderPanels() {
@@ -599,7 +601,7 @@ function invHTML() {
   for (const sl of SLOTS) h += `<div class="eqs" style="grid-area:${sl}"><div class="eql">${SLOT_N[sl]}</div>${cellHTML(p.eq[sl], 'eq:' + sl, 'big')}</div>`;
   h += `</div><div class="grid">`;
   for (let i = 0; i < 40; i++) h += cellHTML(p.inv[i], 'inv:' + i);
-  h += `</div><div class="gold">金币：<b>${p.gold}</b></div>`;
+  h += `</div><div class="goldv">金币：<b>${p.gold}</b></div>`;
   const L = G.ui.left && G.ui.left.kind;
   const hint = L === 'shop' ? '右键：出售物品' : L === 'stash' ? '右键：存入储物箱' : L === 'smith' ? (G.smithMode === 'socket' ? '右键：为装备打孔' : '右键：拆除宝石') : '右键：装备 / 选取宝石';
   h += `<div class="hint">左键：装备 / 卸下 / 镶嵌宝石 · ${hint}</div>`;
@@ -649,6 +651,31 @@ function itemTipHTML(it, mode) {
   else h += `<div class="dim">出售价格：${sellPrice(it)} 金币</div>`;
   return h;
 }
+// ----- 装备对比：两列并排 + 底部“换上后的变化”汇总 -----
+function itemTotals(it) {
+  const o = {}, add = m => { for (const k in m) o[k] = (o[k] || 0) + m[k]; };
+  add(it.stats || {}); for (const g of it.gems || []) add(gemEffect(g, it)); return o;
+}
+function deltaTxt(k, v) {
+  const fmt = STAT_TXT[k] || (x => k + ' +' + x), t = fmt(Math.abs(Math.round(v * 10) / 10));
+  if (t.includes('+')) return v >= 0 ? t : t.replace('+', '−');
+  return v >= 0 ? t : t.replace(/\d+(\.\d+)?/, m => '−' + m);
+}
+function cmpCur(it) { const sl = slotFor(it); return G.p.eq[sl] || (it.slot === 'ring' ? G.p.eq.ring2 : null); }
+function compareHTML(it, cur, mode) {
+  const A = itemTotals(it), B = itemTotals(cur), rows = [];
+  const row = (txt, v) => rows.push(`<div class="${v > 0 ? 'dup' : 'ddn'}">${v > 0 ? '▲' : '▼'} ${txt}</div>`);
+  const num = (n, v, u) => row(`${n} ${v > 0 ? '+' : '−'}${Math.abs(v)}${u || ''}`, v);
+  if (it.dmg || cur.dmg) { const d = Math.round(((it.dmg ? it.dmg[0] + it.dmg[1] : 0) - (cur.dmg ? cur.dmg[0] + cur.dmg[1] : 0)) / 2); if (d) num('平均伤害', d); }
+  const dd = (it.def || 0) - (cur.def || 0); if (dd) num('防御', dd);
+  const db = (it.block || 0) - (cur.block || 0); if (db) num('格挡几率', db, '%');
+  const top = k => k === 'allSkills' || k.startsWith('sk_') ? -1 : 0;
+  const keys = [...new Set([...Object.keys(A), ...Object.keys(B)])].sort((a, b) => top(a) - top(b));
+  for (const k of keys) { const v = (A[k] || 0) - (B[k] || 0); if (Math.abs(v) > 0.001) row(deltaTxt(k, v), v); }
+  const lines = Object.keys(A).length + Object.keys(B).length + rows.length;
+  const diff = rows.length ? `<div class="dgrid">${rows.join('')}</div>` : '<div class="dim">属性完全相同</div>';
+  return `<div class="tipcmp${lines > 22 ? ' dense' : ''}"><div class="tipcols"><div class="tipcol"><div class="tiph new">新物品</div>${itemTipHTML(it, mode)}</div><div class="tipcol cur"><div class="tiph">当前装备</div>${itemTipHTML(cur, 'eq')}</div></div><div class="tipdiff"><div class="tiph">换上后的变化</div>${diff}</div></div>`;
+}
 function getLoc(loc) {
   const [a, b] = loc.split(':'); const p = G.p;
   if (a === 'inv') return p.inv[+b]; if (a === 'eq') return p.eq[b]; if (a === 'stash') return p.stash[+b];
@@ -657,7 +684,7 @@ function getLoc(loc) {
   return null;
 }
 function showTip(html, x, y) {
-  const t = $('tip'); t.innerHTML = html.startsWith('<div class="tipcol') ? html : `<div class="tipcol">${html}</div>`; t.classList.remove('hidden');
+  const t = $('tip'); t.innerHTML = html.startsWith('<div class="tip') ? html : `<div class="tipcol">${html}</div>`; t.classList.remove('hidden');
   const w = t.offsetWidth, h = t.offsetHeight;
   let tx = x + 18, ty = y + 12; if (tx + w > innerWidth - 6) tx = x - w - 14; if (ty + h > innerHeight - 6) ty = innerHeight - h - 6; if (tx < 4) tx = 4; if (ty < 4) ty = 4;
   t.style.left = tx + 'px'; t.style.top = ty + 'px';
@@ -672,8 +699,7 @@ document.addEventListener('mousemove', e => {
     const loc = el.dataset.loc;
     let html = itemTipHTML(it, loc.startsWith('shop') ? 'buy' : '');
     if (it.kind === 'eq' && !loc.startsWith('eq')) {
-      const sl = slotFor(it); const cur = G.p.eq[sl] || (it.slot === 'ring' ? G.p.eq.ring2 : null);
-      if (cur) html = `<div class="tipcol">${html}</div><div class="tipcol cur"><div class="dim">— 当前装备 —</div>${itemTipHTML(cur, 'eq')}</div>`;
+      const cur = cmpCur(it); if (cur) html = compareHTML(it, cur, loc.startsWith('shop') ? 'buy' : '');
     }
     showTip(html, e.clientX, e.clientY);
     return;
@@ -800,25 +826,54 @@ function claimQuest(Q) {
   if (R.xp) gainXp(Math.round(xpNext(p.lvl) * R.xp));
   recalc(); addMsg(`获得任务奖励：${Q.rtxt}`, '#ffd700'); saveGame();
 }
+// ----- 待确认的加点 -----
+function pendGet(t) { const k = t === 'st' ? 'char' : 'skills'; if (!G.pend || G.pend.k !== k) G.pend = { k, st: {}, sk: {} }; return G.pend[t]; }
+function pendSum(P) { let n = 0; for (const k in P) n += P[k]; return n; }
+function pendOf(t) { return G.pend && G.pend[t] ? G.pend[t] : {}; }
+// 能否再加一点（把待确认的点数算进去，前置技能也可以是刚加的）；keep=true 时只检查已有的待加点是否仍合法
+function pendLearnable(id, keep) {
+  const p = G.p, sk = SKILLS[id], P = pendOf('sk'); if (!sk || sk.cls !== p.cls || p.lvl < sk.req) return false;
+  if ((p.skills[id] || 0) + (P[id] || 0) >= (keep ? 21 : 20)) return false;
+  return (sk.pre || []).every(q => (p.skills[q] || 0) + (P[q] || 0) > 0);
+}
+function pendCommit() {
+  const p = G.p, D = G.pend; G.pend = null; if (!D) return;
+  let ns = 0; for (const k in D.st) { const n = Math.min(D.st[k], p.statPts); p.stats[k] += n; p.statPts -= n; ns += n; }
+  const learned = [];
+  for (const id in D.sk) {
+    const sk = SKILLS[id], b = p.skills[id] || 0, n = Math.min(D.sk[id], p.skillPts, 20 - b); if (n <= 0) continue;
+    p.skills[id] = b + n; p.skillPts -= n;
+    if (!b) { learned.push(sk); if (sk.type !== 'passive') { barAdd(id); if (!p.rskill || !p.skills[p.rskill] || SKILLS[p.rskill].type === 'passive') p.rskill = id; } }
+  }
+  for (const sk of learned) addMsg(sk.type === 'passive' ? `学会了被动技能 ${sk.n}，已自动生效。` : `学会了 ${sk.n}！已放入快捷栏，${window.TOUCH ? '点技能栏即可使用' : '右键使用'}。`, '#ffd060');
+  if (ns) addMsg(`已分配 ${ns} 点属性`, '#ffd060');
+  recalc(); renderPanels(); if (typeof saveGame === 'function') saveGame();
+}
+function pendBar(t) {
+  const n = pendSum(pendOf(t)); if (!n) return '';
+  return `<div class="pendbar"><span>待确认：<b>${n}</b> 点</span><button class="btn" data-act="pendno">取消</button><button class="btn gold" data-act="pendok">确定加点</button></div>`;
+}
 function uiAction(act, arg, e) {
   const p = G.p;
   switch (act) {
     case 'close': closeLeft(); break;
     case 'closeinv': G.ui.inv = false; G.pendingGem = null; renderPanels(); break;
-    case 'stat': { if (p.statPts <= 0) return; const n = e && e.shiftKey ? Math.min(5, p.statPts) : 1; p.stats[arg] += n; p.statPts -= n; recalc(); renderPanels(); break; }
+    // 加点先记为“待确认”，点“确定”才真正生效，防止点错
+    case 'stat': { const P = pendGet('st'), left = p.statPts - pendSum(P); if (left <= 0) return; const n = e && e.shiftKey ? Math.min(5, left) : 1; P[arg] = (P[arg] || 0) + n; renderPanels(); break; }
+    case 'statm': { const P = pendGet('st'); if (P[arg]) { P[arg]--; if (!P[arg]) delete P[arg]; } renderPanels(); break; }
     case 'skill': {
-      const sk = SKILLS[arg]; const b = p.skills[arg] || 0;
-      if (p.skillPts <= 0 || !skillLearnable(arg)) { if (sk.pre && !sk.pre.every(q => p.skills[q])) addMsg('需要先学习前置技能：' + sk.pre.map(q => SKILLS[q].n).join('、'), '#f88'); return; }
-      const n = e && e.shiftKey ? Math.min(p.skillPts, 20 - b) : 1;
-      p.skills[arg] = b + n; p.skillPts -= n;
-      if (!b && sk.type !== 'passive') { barAdd(arg); if (!p.rskill || !p.skills[p.rskill] || SKILLS[p.rskill].type === 'passive') p.rskill = arg; }
-      if (!b) addMsg(sk.type === 'passive' ? `学会了被动技能 ${sk.n}，已自动生效。` : `学会了 ${sk.n}！已放入快捷栏，右键使用。`, '#ffd060');
-      recalc(); renderPanels(); break;
+      const sk = SKILLS[arg], P = pendGet('sk'), b = (p.skills[arg] || 0) + (P[arg] || 0), left = p.skillPts - pendSum(P);
+      if (left <= 0 || !pendLearnable(arg)) { if (sk.pre && !sk.pre.every(q => p.skills[q] || P[q])) addMsg('需要先学习前置技能：' + sk.pre.map(q => SKILLS[q].n).join('、'), '#f88'); return; }
+      const n = e && e.shiftKey ? Math.min(left, 20 - b) : 1;
+      P[arg] = (P[arg] || 0) + n; renderPanels(); break;
     }
+    case 'skillm': { const P = pendGet('sk'); if (P[arg]) { P[arg]--; if (!P[arg]) delete P[arg]; for (const id in P) if (!pendLearnable(id, true)) delete P[id]; } renderPanels(); break; }
+    case 'pendok': pendCommit(); break;
+    case 'pendno': G.pend = null; renderPanels(); break;
     case 'rskill': if (p.skills[arg] && SKILLS[arg].type !== 'passive') { p.rskill = arg; barAdd(arg); renderPanels(); } break;
     case 'sktree': G.ui.skTree = +arg; renderPanels(); break;
     case 'respec': G.respecArm = true; renderPanels(); break;
-    case 'respec2': { G.respecArm = false; if (respec()) { addMsg('技能与属性已重置，所有点数已返还。', '#ffd060'); refreshUI(); } else addMsg('金币不足', '#f66'); renderPanels(); break; }
+    case 'respec2': { G.respecArm = false; G.pend = null; if (respec()) { addMsg('技能与属性已重置，所有点数已返还。', '#ffd060'); refreshUI(); } else addMsg('金币不足', '#f66'); renderPanels(); break; }
     case 'qaccept': { prog().q[arg] = 1; addMsg('接受任务：' + QUESTS.find(q => q.id === arg).n, '#ffd060'); renderPanels(); break; }
     case 'qclaim': claimQuest(QUESTS.find(q => q.id === arg)); renderPanels(); break;
     case 'buypot': { const pr = potPrice(arg); if (p.gold < pr) { addMsg('金币不足', '#f66'); return; } if (p.pots[arg] >= 20) { addMsg('药水已满', '#aaa'); return; } p.gold -= pr; p.pots[arg]++; renderPanels(); break; }
@@ -847,13 +902,15 @@ function uiAction(act, arg, e) {
 // ----- 面板内容 -----
 function charHTML() {
   const p = G.p, d = p.d, C = CLASSES[p.cls];
-  const sb = (k, n) => `<div class="srow"><span>${n}</span><b>${d[k]}</b><span class="dim">(基础 ${p.stats[k]})</span>${p.statPts > 0 ? `<button class="plus" data-act="stat" data-arg="${k}" data-tip="点击 +1，Shift+点击 +5">+</button>` : ''}</div>`;
+  const P = pendOf('st'), left = p.statPts - pendSum(P);
+  const sb = (k, n) => `<div class="srow"><span>${n}</span><b>${d[k]}${P[k] ? `<i class="pendv">+${P[k]}</i>` : ''}</b><span class="dim">(基础 ${p.stats[k]})</span>${P[k] ? `<button class="plus minus" data-act="statm" data-arg="${k}">−</button>` : ''}${p.statPts > 0 ? `<button class="plus${P[k] ? ' nm' : ''}" data-act="stat" data-arg="${k}" ${left > 0 ? '' : 'disabled'} data-tip="点击 +1，Shift+点击 +5，最后点“确定加点”生效">+</button>` : ''}</div>`;
   const mul = 1 + (d.dmgPct + (d.ranged ? d.dex : d.str)) / 100;
   const resC = v => (v < 0 ? 'bad' : v >= 75 ? 'max' : '');
   let h = head('角色');
   h += `<div class="cname">${esc(p.name)}</div><div class="dim center">${C.n} · 等级 ${p.lvl} · ${DIFFS[p.diff]}难度</div>`;
-  h += `<div class="sec">属性 ${p.statPts > 0 ? `<span class="pts">剩余点数 ${p.statPts}</span>` : ''}</div>`;
+  h += `<div class="sec">属性 ${p.statPts > 0 ? `<span class="pts">剩余点数 ${left}</span>` : ''}</div>`;
   h += sb('str', '力量') + sb('dex', '敏捷') + sb('vit', '体力') + sb('ene', '精力');
+  h += pendBar('st');
   h += `<div class="sec">战斗</div><div class="kv">
   <div><span>攻击伤害</span><b>${Math.round(d.wdmg[0] * mul)} - ${Math.round(d.wdmg[1] * mul)}</b></div>
   <div><span>命中值</span><b>${d.ar}</b></div>
@@ -903,25 +960,27 @@ function skillInfo(sk, l) {
 const SKT_N = { attack: '攻击', proj: '投射', nova: '新星', chain: '连锁', teleport: '位移', buff: '增益', summon: '召唤', meteor: '天降', dash: '冲锋', leap: '跃击', whirl: '旋风', curse: '诅咒', corpse: '尸体', ground: '区域', rain: '区域', trap: '陷阱', passive: '被动' };
 function skillsHTML() {
   const p = G.p, T = TREES[p.cls]; const ti = G.ui.skTree || 0;
-  let h = head(`技能 · 剩余技能点 <b class="pts">${p.skillPts}</b>`);
+  const P = pendOf('sk'), left = p.skillPts - pendSum(P);
+  let h = head(`技能 · 剩余技能点 <b class="pts">${left}</b>`);
+  h += pendBar('sk');
   h += '<div class="sktabs">' + T.map(([n, ids], i) => `<button class="sktab ${i === ti ? 'on' : ''}" data-act="sktree" data-arg="${i}">${n}<span>${ids.reduce((a, id) => a + (p.skills[id] || 0), 0)}</span></button>`).join('') + '</div>';
   h += window.TOUCH ? '<div class="dim" style="margin:5px 0 4px">点主动技能：设为当前技能（右下施放按钮）并放入快捷栏 · 点 + 加点 · 被动技能自动生效 · 协同：其他技能的点数提升本技能伤害</div>'
     : '<div class="dim" style="margin:5px 0 4px">点击主动技能：设为右键并放入快捷栏 · 鼠标悬停时按 1-6 绑定快捷键 · 被动技能自动生效 · 协同：其他技能的点数提升本技能伤害</div>';
   for (const id of T[ti][1]) {
-    const sk = SKILLS[id], base = p.skills[id] || 0, l = skLvl(id), show = Math.max(1, l), pas = sk.type === 'passive';
-    const can = p.skillPts > 0 && skillLearnable(id), slot = p.bar ? p.bar.indexOf(id) : -1;
+    const sk = SKILLS[id], base = p.skills[id] || 0, pn = P[id] || 0, l = skLvl(id), pas = sk.type === 'passive';
+    const can = left > 0 && pendLearnable(id), slot = p.bar ? p.bar.indexOf(id) : -1, show = Math.max(1, l + pn);
     let syn = '';
     if (sk.syn) { const cur = Math.round((synMul(sk) - 1) * 100); syn = '协同：' + Object.entries(sk.syn).map(([q, v]) => `${SKILLS[q].n} +${v}%/级`).join('，') + (cur > 0 ? ` <b class="good">（当前 +${cur}%）</b>` : ''); }
     const pre = sk.pre ? ' · 前置：' + sk.pre.map(q => `<span class="${p.skills[q] ? 'good' : 'bad'}">${SKILLS[q].n}</span>`).join('、') : '';
     h += `<div class="skc ${p.rskill === id ? 'sel' : ''} ${base ? '' : 'locked'} ${pas ? 'pas' : ''}" data-act="rskill" data-arg="${id}" data-sk="${id}">
       <div class="ski" style="color:${sk.color || ELEM[sk.elem || 'phys'].c}">${sk.icon}${slot >= 0 ? `<i class="slot">${slot + 1}</i>` : ''}</div>
-      <div class="skb"><div class="skn">${sk.n} <span class="sktag">${SKT_N[sk.type] || ''}</span> <span class="lv">等级 ${base}${l > base ? ` <i>(+${l - base})</i>` : ''}</span></div>
+      <div class="skb"><div class="skn">${sk.n} <span class="sktag">${SKT_N[sk.type] || ''}</span> <span class="lv">等级 ${base}${pn ? ` <b class="pendv">→ ${base + pn}</b>` : ''}${l > base ? ` <i>(+${l - base})</i>` : ''}</span></div>
       <div class="skd">${sk.desc}</div>
-      <div class="skx">${base ? '' : '学习后：'}${skillInfo(sk, show)}</div>
-      ${base && base < 20 ? `<div class="skx dim">下一级：${skillInfo(sk, l + 1)}</div>` : ''}
+      <div class="skx">${pn ? '<b class="pendv">加点后：</b>' : base ? '' : '学习后：'}${skillInfo(sk, show)}</div>
+      ${(base || pn) && base + pn < 20 ? `<div class="skx dim">下一级：${skillInfo(sk, l + pn + 1)}</div>` : ''}
       ${syn ? `<div class="skx syn">${syn}</div>` : ''}
       <div class="skx dim">${pas ? '' : `法力 ${skMana(sk, show)} · `}需要等级 ${sk.req}${p.lvl < sk.req ? ' <span class="bad">（未达到）</span>' : ''}${pre}</div></div>
-      ${can ? `<button class="plus" data-act="skill" data-arg="${id}">+</button>` : ''}</div>`;
+      ${pn || can ? `<div class="skbtns">${can ? `<button class="plus" data-act="skill" data-arg="${id}">+</button>` : ''}${pn ? `<button class="plus minus" data-act="skillm" data-arg="${id}">−</button>` : ''}</div>` : ''}</div>`;
   }
   return h;
 }

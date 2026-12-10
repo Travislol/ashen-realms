@@ -117,7 +117,7 @@ if (TCH.on) (function () {
   function closePopups() {
     if (!G || !G.map) return false;
     if (!(G.ui.left || G.ui.inv || G.pendingGem != null || G.bigMap)) return false;
-    G.ui.left = null; G.ui.inv = false; G.pendingGem = null; G.bigMap = false; renderPanels(); return true;
+    pendDrop(null); G.ui.left = null; G.ui.inv = false; G.pendingGem = null; G.bigMap = false; renderPanels(); return true;
   }
   // 菜单、操作说明：点框外空白处关闭
   $('menu').addEventListener('click', e => { if (e.target.id === 'menu' && G && G.paused) toggleMenu(); });
@@ -237,8 +237,7 @@ if (TCH.on) (function () {
     if (!loc) { if (tip.classList.contains('tact') || TCH.lp) { hideTip(); tip.classList.remove('tact'); TCH.lp = null; } return; }
     const it = getLoc(loc); let html = itemTipHTML(it, loc.startsWith('shop') ? 'buy' : '');
     if (it.kind === 'eq' && !loc.startsWith('eq')) {
-      const sl = slotFor(it), cur = G.p.eq[sl] || (it.slot === 'ring' ? G.p.eq.ring2 : null);
-      html = cur ? `<div class="tipcol">${html}</div><div class="tipcol cur"><div class="dim">— 当前装备 —</div>${itemTipHTML(cur, 'eq')}</div>` : `<div class="tipcol">${html}</div>`;
+      const cur = cmpCur(it); html = cur ? compareHTML(it, cur, loc.startsWith('shop') ? 'buy' : '') : `<div class="tipcol">${html}</div>`;
     } else html = `<div class="tipcol">${html}</div>`;
     const acts = actsFor(loc).map(([k, n]) => `<button class="btn${k === 'l' ? ' gold' : ''}" data-tact="${k}">${n}</button>`).join('');
     html += `<div class="tacts">${acts}<button class="btn" data-tact="x">关闭</button></div>`;

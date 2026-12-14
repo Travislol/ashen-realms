@@ -64,7 +64,7 @@ function newBase(fam, tier, ilvl) {
 function addStats(a, b) { const o = { ...a }; for (const k in b) o[k] = (o[k] || 0) + b[k]; return o; }
 function finalize(it) {
   if (it.bdmg) { let ge = 0; for (const g of it.gems || []) ge += gemEffect(g, it).edPct || 0; const e = 1 + ((it.stats.edPct || 0) + ge) / 100; it.dmg = [Math.round(it.bdmg[0] * e), Math.max(Math.round(it.bdmg[1] * e), Math.round(it.bdmg[0] * e) + 1)]; }
-  if (it.bdef != null) it.def = Math.round(it.bdef * (1 + (it.stats.defPct || 0) / 100) + (it.stats.def || 0));
+  if (it.bdef != null) { let gp = 0, gd = 0; for (const g of it.gems || []) { const e = gemEffect(g, it); gp += e.defPct || 0; gd += e.def || 0; } it.def = Math.round(it.bdef * (1 + ((it.stats.defPct || 0) + gp) / 100) + (it.stats.def || 0) + gd); }
   if (!it.name) it.name = it.base;
   return it;
 }
@@ -232,7 +232,7 @@ function recalc() {
   for (const sl of SLOTS) {
     const it = p.eq[sl]; if (!it) continue;
     for (const k in it.stats) if (!FOLD[k]) add(k, it.stats[k]);
-    for (const g of it.gems) { const e = gemEffect(g, it); for (const k in e) add(k, e[k]); }
+    for (const g of it.gems) { const e = gemEffect(g, it); for (const k in e) if (!FOLD[k] || it.bdef == null && k !== 'edPct') add(k, e[k]); }
     if (it.def) def += it.def;
     if (it.block) block += it.block;
     if (it.set && !setSeen[it.name]) { setSeen[it.name] = 1; setCount[it.set] = (setCount[it.set] || 0) + 1; }
@@ -913,7 +913,7 @@ function mobExplode(m) {
   const o = mobDmgObj(m, 1.3);
   G.fx.push({ type: 'boom', x: m.x, y: m.y, r: 70, t: 0.4, life: 0.4, c: '#ff8030' });
   if (dist(m, G.p) < 75 + G.p.r) hurtPlayer(o, m);
-  for (const a of G.allies) if (dist(m, a) < 75) hurtAlly(a, sumDmg(o));
+  for (const a of G.allies) if (dist(m, a) < 75) hurtAlly(a, sumDmg(o, a.res));
   m.hp = 0; killMob(m, true);
 }
 function bossPool(m, x, y, col, delay) {
@@ -1185,7 +1185,7 @@ function updateProjs(dt) {
         hurtPlayer(pr.dmg, pr.src);
         continue;
       }
-      for (const a of G.allies) if (!a.dead && Math.hypot(a.x - pr.x, a.y - pr.y) < a.r + pr.r) { hurtAlly(a, sumDmg(pr.dmg)); pr.dead = true; break; }
+      for (const a of G.allies) if (!a.dead && Math.hypot(a.x - pr.x, a.y - pr.y) < a.r + pr.r) { hurtAlly(a, sumDmg(pr.dmg, a.res)); pr.dead = true; break; }
     }
   }
   G.projs = G.projs.filter(p => !p.dead);
@@ -1215,7 +1215,7 @@ function lightningFx(x0, y0, x1, y1, c) {
 // ================= 技能施放 =================
 function nearestMob(x, y, maxD, exclude) {
   let best = null, bd = maxD;
-  for (const m of G.mobs) { if (m.dead || (exclude && exclude.has(m.id))) continue; const d = Math.hypot(m.x - x, m.y - y); if (d < bd) { bd = d; best = m; } }
+  for (const m of G.mobs) { if (m.dead || m.hidden || (exclude && exclude.has(m.id))) continue; const d = Math.hypot(m.x - x, m.y - y); if (d < bd) { bd = d; best = m; } }
   return best;
 }
 function addBuff(id, n, dur, stats, extra) {
@@ -1618,7 +1618,7 @@ function lootNote(thing) {
 // ================= 佣兵 =================
 function mercItemStats(mc) {
   const s = {}; let def = 0; const add = (k, v) => { s[k] = (s[k] || 0) + v; };
-  for (const sl of MERC_SLOTS) { const it = mc.eq[sl]; if (!it) continue; for (const k in it.stats) if (!FOLD[k]) add(k, it.stats[k]); for (const g of it.gems) { const e = gemEffect(g, it); for (const k in e) add(k, e[k]); } if (it.def) def += it.def; }
+  for (const sl of MERC_SLOTS) { const it = mc.eq[sl]; if (!it) continue; for (const k in it.stats) if (!FOLD[k]) add(k, it.stats[k]); for (const g of it.gems) { const e = gemEffect(g, it); for (const k in e) if (!FOLD[k] || it.bdef == null && k !== 'edPct') add(k, e[k]); } if (it.def) def += it.def; }
   return { s, def };
 }
 function mercStats(p) {

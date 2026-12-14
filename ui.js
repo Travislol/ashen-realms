@@ -47,8 +47,9 @@ const GOLD_MAG_R = 80, GOLD_FLY_T = 0.34;
 function magnetGold(dt) {
   const p = G.p; if (!p || p.dead) return;
   for (const gi of G.items) {
-    if (!gi.gold || gi.dead) continue;
+    if (!(gi.gold || gi.pot) || gi.dead) continue;
     if (!gi.mag) {
+      if (gi.pot && p.pots[gi.pot] >= 20) continue; // 药水已满就留在地上
       if (gi.born == null || R.t - gi.born < 0.42) continue; // 等掉落动画落地
       if (Math.hypot(gi.x - p.x, gi.y - p.y) > GOLD_MAG_R + p.r) continue;
       gi.mag = { t: 0, sx: gi.x, sy: gi.y };
@@ -57,11 +58,19 @@ function magnetGold(dt) {
     const k = Math.min(1, M.t / GOLD_FLY_T), e = k * k * (3 - 2 * k);
     gi.x = M.sx + (p.x - M.sx) * e; gi.y = M.sy + (p.y - M.sy) * e; M.h = Math.sin(k * Math.PI) * 20 + k * 14; // 弹起的高度，最后落在玩家腰间
     if (k >= 1) {
+      if (gi.pot && p.pots[gi.pot] >= 20) { gi.mag = null; continue; }
       pickup(gi);
       G.fx.push({ type: 'ring', x: p.x, y: p.y, r: 4, maxR: 18, t: 0.25, life: 0.25, c: '#ffd860', w: 2 });
       G.fx.push({ type: 'spark', x: p.x, y: p.y, t: 0.2, life: 0.2, c: '#ffe070' });
     }
   }
+}
+// 自动喝药：生命低于设定比例时喝治疗药水（没有就喝恢复药水），正在回血时不重复喝
+function autoPot(dt) {
+  const p = G.p, th = OPTS.autoHp || 0; G.autoPotT = Math.max(0, (G.autoPotT || 0) - dt);
+  if (!th || p.dead || G.autoPotT > 0 || !G.zone || G.zone.zi < 0 || p.hp >= p.d.maxLife * th / 100) return;
+  if (p.pots.hp && !p.hpPot) { drinkPot('hp'); G.autoPotT = 1; }
+  else if (p.pots.rj && (!p.hpPot || p.hp < p.d.maxLife * th / 200)) { drinkPot('rj'); G.autoPotT = 1.5; }
 }
 function update(dt) {
   const p = G.p;
@@ -72,7 +81,7 @@ function update(dt) {
   updateHover();
   handleHeld(dt);
   updatePlayer(dt);
-  magnetGold(dt);
+  magnetGold(dt); autoPot(dt);
   G.cam.x = p.x - VW / 2; G.cam.y = p.y - (VH / 2 - 40);
   updateFlow();
   for (const m of G.mobs) if (!m.dead && Math.abs(m.x - p.x) < 1400 && Math.abs(m.y - p.y) < 1400) updateMob(m, dt);
@@ -88,7 +97,7 @@ function update(dt) {
     if (g.follow) { g.x = p.x; g.y = p.y; }
     if (g.tt <= 0) {
       g.tt = g.tick;
-      if (g.side === 'm') { if (!p.dead && Math.hypot(p.x - g.x, p.y - g.y) < g.r + p.r * 0.5) hurtPlayer(g.dmgFn(), g.src); for (const al of G.allies) if (Math.hypot(al.x - g.x, al.y - g.y) < g.r) hurtAlly(al, sumDmg(g.dmgFn())); continue; }
+      if (g.side === 'm') { if (!p.dead && Math.hypot(p.x - g.x, p.y - g.y) < g.r + p.r * 0.5) hurtPlayer(g.dmgFn(), g.src); for (const al of G.allies) if (Math.hypot(al.x - g.x, al.y - g.y) < g.r) hurtAlly(al, sumDmg(g.dmgFn(), al.res)); continue; }
       for (const m of G.mobs) if (!m.dead && Math.hypot(m.x - g.x, m.y - g.y) < g.r + m.r) hurtMob(m, g.dmgFn(), { chill: g.chill, noLeech: g.kind !== 'rain', poisonDur: 1 });
     }
   }
@@ -105,7 +114,7 @@ function update(dt) {
       } else {
         if (!p.dead && Math.hypot(p.x - d.x, p.y - d.y) < d.r + p.r) hurtPlayer(d.dmg, d.src);
         if (d.pool && !(d.src && d.src.dead)) G.grounds.push(d.pool);
-        for (const a of G.allies) if (Math.hypot(a.x - d.x, a.y - d.y) < d.r) hurtAlly(a, sumDmg(d.dmg));
+        for (const a of G.allies) if (Math.hypot(a.x - d.x, a.y - d.y) < d.r) hurtAlly(a, sumDmg(d.dmg, a.res));
       }
     }
   }
@@ -311,7 +320,7 @@ function execAct(dt) {
 function updateHover() {
   G.hoverMob = null; let bd = 1e9;
   for (const m of G.mobs) {
-    if (m.dead) continue; const [sx, sy] = iso(m.x, m.y); const L = LOOK[m.kind]; const sc = (m.r / 12) * R.z * (L.scale || 1);
+    if (m.dead || m.hidden) continue; const [sx, sy] = iso(m.x, m.y); const L = LOOK[m.kind]; const sc = (m.r / 12) * R.z * (L.scale || 1);
     const h = figHeight(L) * sc, w = Math.max(14, (L.t === 'human' || L.t === 'skel' || L.t === 'ghost' ? 10 : 18) * sc);
     if (mouse.x > sx - w && mouse.x < sx + w && mouse.y > sy - h - 4 && mouse.y < sy + 8) { const d = Math.abs(mouse.x - sx) + Math.abs(mouse.y - (sy - h / 2)); if (d < bd) { bd = d; G.hoverMob = m; } }
   }
@@ -406,6 +415,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyR') drinkPot('rj');
   if (e.code === 'KeyH') $('help').classList.toggle('show');
   if (e.code === 'KeyN') setDmgNum(!OPTS.dmgNum);
+  if (e.code === 'KeyL' && window.__hoverLoc && /^(inv|stash|eq):/.test(window.__hoverLoc)) { toggleLock(window.__hoverLoc); hideTip(); }
   if (e.code === 'Space') { G.ui.left = null; G.ui.inv = false; renderPanels(); }
 });
 addEventListener('keyup', e => { keys[e.code] = false; if (e.key === 'Alt') keys.Alt = false; });
@@ -538,6 +548,14 @@ function drawLootBeams() {
   }
   ctx.restore(); ctx.globalAlpha = 1;
 }
+// 地面物品标签过滤：白装默认隐藏；按设置隐藏低级魔法物品；药水满了不显示（按“标签”/Alt 仍全部显示）
+function lootHidden(gi) {
+  if (gi.pot) return G.p.pots[gi.pot] >= 20;
+  const it = gi.it; if (!it) return false;
+  if (it.rarity === 'normal') return !it.sockets;
+  if (it.rarity === 'magic' && OPTS.hideMagic) return OPTS.hideMagic >= 99 || !G.zone || it.ilvl < zoneLvl(G.zone.act, G.zone.zi) - OPTS.hideMagic;
+  return false;
+}
 function drawLabels() {
   drawLootBeams();
   G.labels = [];
@@ -547,7 +565,7 @@ function drawLabels() {
   for (const gi of sorted) {
     const [sx, sy] = iso(gi.x, gi.y); if (sx < -100 || sy < -50 || sx > VW + 100 || sy > VH + 50) continue;
     if (gi.mag) continue;
-    if (gi.it && gi.it.rarity === 'normal' && !keys.Alt && G.hoverLabel !== gi) continue;
+    if (!keys.Alt && G.hoverLabel !== gi && lootHidden(gi)) continue;
     let txt, c;
     if (gi.gold) { txt = gi.gold + ' 金币'; c = '#ffd700'; }
     else if (gi.pot) { txt = { hp: '治疗药水', mp: '法力药水', rj: '恢复药水' }[gi.pot]; c = '#e8e8e8'; }
@@ -626,10 +644,19 @@ function cellHTML(it, loc, cls) {
   const ic = it.kind === 'gem' ? '◆' : FAMILIES[it.fam].ic;
   const col = it.kind === 'gem' ? gemDef(it.gem).c : c;
   const unmet = it.kind === 'eq' && !meetsReq(it);
+  const lk = it.locked ? '<i class="lk">🔒</i>' : '';
   const so = it.sockets ? `<i class="so">${'●'.repeat(it.gems.length)}${'○'.repeat(it.sockets - it.gems.length)}</i>` : '';
   const sel = G.pendingGem != null && loc === 'inv:' + G.pendingGem ? ' pend' : '';
   const gq = (it.rarity === 'unique' || it.rarity === 'set' || it.rarity === 'runeword') && typeof gearTheme === 'function' ? GEAR_THEME[gearTheme(it) || 'gold'].c : null;
-  return `<div class="cell has ${cls || ''}${unmet ? ' unmet' : ''}${sel}${gq ? ' gq' : ''}" data-loc="${loc}" style="${gq ? '--gq:' + gq + ';' : ''}color:${col};border-color:${c}66;background:${it.rarity === 'runeword' ? '#2a2008' : it.rarity === 'unique' ? '#2a2010' : it.rarity === 'set' ? '#102a10' : ''}"><img src="${itemIconURL(it)}" draggable="false">${so}</div>`;
+  return `<div class="cell has ${cls || ''}${unmet ? ' unmet' : ''}${sel}${gq ? ' gq' : ''}" data-loc="${loc}" style="${gq ? '--gq:' + gq + ';' : ''}color:${col};border-color:${c}66;background:${it.rarity === 'runeword' ? '#2a2008' : it.rarity === 'unique' ? '#2a2010' : it.rarity === 'set' ? '#102a10' : ''}"><img src="${itemIconURL(it)}" draggable="false">${so}${lk}</div>`;
+}
+// 整理：装备在前（按部位、稀有度、等级），宝石符文在后（符文按阶从高到低，宝石按种类和等级），空格全部挪到最后
+const RAR_RANK = { runeword: 6, unique: 5, set: 4, rare: 3, magic: 2, normal: 1 };
+function sortBag(arr) {
+  const so = SLOTS.map(s => s.replace(/d$/, '')), slot = it => { const i = so.indexOf(it.slot); return i < 0 ? 99 : i; };
+  const key = it => it.kind === 'eq' ? [0, slot(it), -(RAR_RANK[it.rarity] || 0), -it.ilvl] : it.rune ? [1, -RUNE_ORDER.indexOf(it.gem), 0, 0] : [2, Object.keys(GEMS).indexOf(it.gem), -it.grade, 0];
+  const items = arr.filter(Boolean).sort((a, b) => { const A = key(a), B = key(b); for (let i = 0; i < 4; i++) if (A[i] !== B[i]) return A[i] - B[i]; return 0; });
+  for (let i = 0; i < arr.length; i++) arr[i] = items[i] || null;
 }
 function invHTML() {
   const p = G.p;
@@ -637,10 +664,10 @@ function invHTML() {
   for (const sl of SLOTS) h += `<div class="eqs" style="grid-area:${sl}"><div class="eql">${SLOT_N[sl]}</div>${cellHTML(p.eq[sl], 'eq:' + sl, 'big')}</div>`;
   h += `</div><div class="grid">`;
   for (let i = 0; i < 40; i++) h += cellHTML(p.inv[i], 'inv:' + i);
-  h += `</div><div class="goldv">金币：<b>${p.gold}</b></div>`;
+  h += `</div><div class="goldv">金币：<b>${p.gold}</b><button class="btn sm" data-act="sortinv">整理</button></div>`;
   const L = G.ui.left && G.ui.left.kind;
   const hint = L === 'shop' ? '右键：出售物品' : L === 'stash' ? '右键：存入储物箱' : L === 'smith' ? (G.smithMode === 'socket' ? '右键：为装备打孔' : '右键：拆除宝石') : '右键：装备 / 选取宝石';
-  h += `<div class="hint">左键：装备 / 卸下 / 镶嵌宝石 · ${hint}</div>`;
+  h += window.TOUCH ? '<div class="hint">点物品查看详情和操作 · 再点一次执行默认操作</div>' : `<div class="hint">左键：装备 / 卸下 / 镶嵌宝石 · ${hint} · L：锁定</div>`;
   return h;
 }
 function spdName(s) { return s >= 1.25 ? '极快' : s >= 1.05 ? '快' : s >= 0.95 ? '普通' : s >= 0.85 ? '慢' : '很慢'; }
@@ -659,7 +686,7 @@ function itemTipHTML(it, mode) {
     h += `<div class="dim">按顺序镶入插孔数恰好相等的普通（白色）装备可组成符文之语，配方见铁匠</div>`;
   } else if (it.kind === 'gem') {
     const E = GEMS[it.gem]; const f = o => Object.keys(o).map(k => STAT_TXT[k](o[k][it.grade])).join('，');
-    h += `<div class="dim">宝石</div><div>武器：<span class="aff">${f(E.w)}</span></div><div>护甲：<span class="aff">${f(E.a)}</span></div><div>盾牌：<span class="aff">${f(E.s)}</span></div><div class="dim">左键点击宝石，再点击带空孔的装备即可镶嵌</div>`;
+    h += `<div class="dim">宝石</div><div>武器：<span class="aff">${f(E.w)}</span></div><div>护甲：<span class="aff">${f(E.a)}</span></div><div>盾牌：<span class="aff">${f(E.s)}</span></div><div class="dim">${window.TOUCH ? '点“镶嵌”' : '左键点击宝石'}，再点击带空孔的装备即可镶嵌</div>`;
   } else {
     if (it.rarity !== 'normal' && it.rarity !== 'magic') h += `<div style="color:${R.c}">${it.base}</div>`;
     if (it.rw) h += `<div style="color:${R.c}">“${it.gems.map(g => RUNES[g.gem].n).join(' · ')}”</div>`;
@@ -685,6 +712,7 @@ function itemTipHTML(it, mode) {
   if (mode === 'buy') h += `<div class="price">售价：${buyPrice(it)} 金币</div>`;
   else if (mode === 'gamble') {}
   else h += `<div class="dim">出售价格：${sellPrice(it)} 金币</div>`;
+  if (mode !== 'buy' && mode !== 'gamble') h += it.locked ? '<div style="color:#ffd060">🔒 已锁定（不能出售）' + (window.TOUCH ? '' : ' · 按 L 解锁') + '</div>' : window.TOUCH ? '' : '<div class="dim">按 L 锁定（防止误卖）</div>';
   return h;
 }
 // ----- 装备对比：两列并排 + 底部“换上后的变化”汇总 -----
@@ -760,7 +788,9 @@ function potPrice(k) { const l = G.p.lvl; return k === 'rj' ? 120 + l * 12 : 20 
 function gamblePrice(f) { const L = G.p.lvl; return Math.round((200 + L * 20 + L * L * 1.2) * (FAMILIES[f].jewel ? 1.6 : 1)); }
 // 危险操作：3 秒内对同一物品再操作一次才执行
 function dangerMsg(loc, right) {
-  if (!G || !right) return null; const [a] = loc.split(':'), L = G.ui.left && G.ui.left.kind, it = getLoc(loc); if (!it || it.kind !== 'eq') return null;
+  if (!G || !right) return null; const [a] = loc.split(':'), L = G.ui.left && G.ui.left.kind, it = getLoc(loc); if (!it) return null;
+  if (it.kind === 'gem') return a === 'inv' && L === 'shop' && (it.rune ? RUNE_ORDER.indexOf(it.gem) >= 8 : it.grade >= 2) ? '再次出售以确认：' + it.name : null;
+  if (it.kind !== 'eq') return null;
   const precious = it.rarity === 'unique' || it.rarity === 'set' || it.rarity === 'runeword' || it.gems.length > 0 || (it.rarity === 'normal' && it.sockets > 0);
   if (a === 'inv' && L === 'shop' && precious) return '再次出售以确认：' + it.name;
   if ((a === 'inv' || a === 'eq') && L === 'smith' && G.smithMode !== 'socket' && it.gems.length) return (it.rarity === 'runeword' ? '再次操作确认拆解符文之语（符文会损毁）：' : '再次操作确认拆除宝石（宝石会损毁）：') + it.name;
@@ -785,6 +815,7 @@ function clickLoc(loc, right) {
     if (!it) return;
     if (L === 'merc' && it.kind === 'eq' && p.merc) { if (mercEquip(b)) renderPanels(); return; }
     if (right) {
+      if (L === 'shop' && it.locked) { addMsg('该物品已锁定，解锁后才能出售', '#f66'); return; }
       if (L === 'shop') { const v = sellPrice(it); p.gold += v; p.inv[b] = null; addMsg(`出售 ${it.name}，获得 ${v} 金币`, '#ffd700'); renderPanels(); return; }
       if (L === 'stash') { const f = p.stash.indexOf(null); if (f < 0) { addMsg('储物箱已满', '#f66'); return; } p.stash[f] = it; p.inv[b] = null; renderPanels(); return; }
       if (L === 'smith') { smithAct(it); return; }
@@ -921,6 +952,10 @@ function uiAction(act, arg, e) {
     case 'skillm': { const P = pendGet('sk'); if (P[arg]) { P[arg]--; if (!P[arg]) delete P[arg]; for (const id in P) if (!pendLearnable(id, true)) delete P[id]; } renderPanels(); break; }
     case 'pendok': pendCommit(); break;
     case 'pendno': G.pend = null; renderPanels(); break;
+    case 'sortinv': G.pendingGem = null; sortBag(p.inv); renderPanels(); break;
+    case 'sortstash': sortBag(p.stash); renderPanels(); break;
+    case 'stashgems': { let n = 0; p.inv.forEach((it, i) => { if (!it || it.kind !== 'gem' || it.locked) return; const f = p.stash.indexOf(null); if (f < 0) return; p.stash[f] = it; p.inv[i] = null; n++; }); addMsg(n ? `存入了 ${n} 颗宝石/符文` : p.stash.includes(null) ? '物品栏中没有宝石或符文' : '储物箱已满', n ? '#ffd060' : '#aaa'); renderPanels(); break; }
+    case 'barset': { const [sid, si] = arg.split(':'), i = +si; if (!p.skills[sid]) break; const j = p.bar.indexOf(sid); if (j === i) p.bar[i] = null; else { if (j >= 0) p.bar[j] = null; p.bar[i] = sid; } renderPanels(); break; }
     case 'rskill': if (p.skills[arg] && SKILLS[arg].type !== 'passive') { p.rskill = arg; barAdd(arg); renderPanels(); } break;
     case 'sktree': G.ui.skTree = +arg; renderPanels(); break;
     case 'respec': G.respecArm = true; renderPanels(); break;
@@ -929,7 +964,7 @@ function uiAction(act, arg, e) {
     case 'qclaim': claimQuest(QUESTS.find(q => q.id === arg)); renderPanels(); break;
     case 'buypot': { const pr = potPrice(arg); if (p.gold < pr) { addMsg('金币不足', '#f66'); return; } if (p.pots[arg] >= 20) { addMsg('药水已满', '#aaa'); return; } p.gold -= pr; p.pots[arg]++; renderPanels(); break; }
     case 'fillpot': { for (const k of ['hp', 'mp']) while (p.pots[k] < 20 && p.gold >= potPrice(k)) { p.gold -= potPrice(k); p.pots[k]++; } renderPanels(); break; }
-    case 'sellnormal': { let g = 0, n = 0; p.inv.forEach((it, i) => { if (it && it.kind === 'eq' && (it.rarity === 'normal' || (arg === 'magic' && it.rarity === 'magic')) && !it.gems.length && !it.sockets) { g += sellPrice(it); p.inv[i] = null; n++; } }); p.gold += g; addMsg(`出售 ${n} 件物品，获得 ${g} 金币`, '#ffd700'); renderPanels(); break; }
+    case 'sellnormal': { let g = 0, n = 0; p.inv.forEach((it, i) => { if (it && it.kind === 'eq' && !it.locked && (it.rarity === 'normal' || (arg === 'magic' && it.rarity === 'magic')) && !it.gems.length && !it.sockets) { g += sellPrice(it); p.inv[i] = null; n++; } }); p.gold += g; addMsg(`出售 ${n} 件物品，获得 ${g} 金币`, '#ffd700'); renderPanels(); break; }
     case 'smithmode': G.smithMode = arg; renderPanels(); break;
     case 'combine': combineGems(); break;
     case 'mhire': if (hireMerc(arg)) renderPanels(); break;
@@ -1015,7 +1050,7 @@ function skillsHTML() {
   let h = head(`技能 · 剩余技能点 <b class="pts">${left}</b>`);
   h += pendBar('sk');
   h += '<div class="sktabs">' + T.map(([n, ids], i) => `<button class="sktab ${i === ti ? 'on' : ''}" data-act="sktree" data-arg="${i}">${n}<span>${ids.reduce((a, id) => a + (p.skills[id] || 0), 0)}</span></button>`).join('') + '</div>';
-  h += window.TOUCH ? '<div class="dim" style="margin:5px 0 4px">点主动技能：设为当前技能（右下施放按钮）并放入快捷栏 · 点 + 加点 · 被动技能自动生效 · 协同：其他技能的点数提升本技能伤害</div>'
+  h += window.TOUCH ? '<div class="dim" style="margin:5px 0 4px">点主动技能：设为右下施放按钮的技能 · 点下方 1-6 放入或移出快捷栏（点屏幕上的快捷栏图标直接施放，长按设为施放按钮技能） · 点 + 加点 · 被动技能自动生效 · 协同：其他技能的点数提升本技能伤害</div>'
     : '<div class="dim" style="margin:5px 0 4px">点击主动技能：设为右键并放入快捷栏 · 鼠标悬停时按 1-6 绑定快捷键 · 被动技能自动生效 · 协同：其他技能的点数提升本技能伤害</div>';
   for (const id of T[ti][1]) {
     const sk = SKILLS[id], base = p.skills[id] || 0, pn = P[id] || 0, l = skLvl(id), pas = sk.type === 'passive';
@@ -1030,6 +1065,7 @@ function skillsHTML() {
       <div class="skx">${pn ? '<b class="pendv">加点后：</b>' : base ? '' : '学习后：'}${skillInfo(sk, show)}</div>
       ${(base || pn) && base + pn < 20 ? `<div class="skx dim">下一级：${skillInfo(sk, l + pn + 1)}</div>` : ''}
       ${syn ? `<div class="skx syn">${syn}</div>` : ''}
+      ${base && !pas ? `<div class="bslots">快捷栏 ${[0, 1, 2, 3, 4, 5].map(i => `<button class="bslot${slot === i ? ' on' : ''}" data-act="barset" data-arg="${id}:${i}">${i + 1}</button>`).join('')}</div>` : ''}
       <div class="skx dim">${pas ? '' : `法力 ${skMana(sk, show)} · `}需要等级 ${sk.req}${p.lvl < sk.req ? ' <span class="bad">（未达到）</span>' : ''}${pre}</div></div>
       ${pn || can ? `<div class="skbtns">${can ? `<button class="plus" data-act="skill" data-arg="${id}">+</button>` : ''}${pn ? `<button class="plus minus" data-act="skillm" data-arg="${id}">−</button>` : ''}</div>` : ''}</div>`;
   }
@@ -1072,7 +1108,7 @@ function shopHTML() {
   h += `<div class="say">“看看我的货物吧。你的伤势我已经处理好了。”</div><div class="sec">药水</div><div class="pots">`;
   for (const [k, n, c] of [['hp', '治疗药水', '#d02020'], ['mp', '法力药水', '#2040d0'], ['rj', '恢复药水', '#a020c0']])
     h += `<button class="btn pot" data-act="buypot" data-arg="${k}"><i style="background:${c}"></i>${n}<br><span>${potPrice(k)} 金 · 持有 ${p.pots[k]}</span></button>`;
-  h += `</div><button class="btn" data-act="fillpot">补满治疗/法力药水</button><div class="sec">装备（悬停查看，左键购买）</div><div class="grid shop">`;
+  h += `</div><button class="btn" data-act="fillpot">补满治疗/法力药水</button><div class="sec">装备（${window.TOUCH ? '点物品查看并购买' : '悬停查看，左键购买'}）</div><div class="grid shop">`;
   G.shop.items.forEach((it, i) => (h += cellHTML(it, 'shop:' + i)));
   h += `</div><div class="row"><button class="btn" data-act="sellnormal" data-arg="normal">出售所有普通装备</button><button class="btn" data-act="sellnormal" data-arg="magic">出售所有普通+魔法装备</button></div>`;
   return h;
@@ -1108,7 +1144,7 @@ function mercHTML() {
   h += '<div class="sec">佣兵技能</div>' + MERC_SKILLS[mc.type].map(S => { const on = p.lvl >= S.lvl, cd = a && a.mcd && a.mcd[S.id] > 0 ? a.mcd[S.id] : 0; return '<div class="' + (on ? '' : 'dim') + '">◆ <b style="color:' + (on ? '#e0c890' : '#777') + '">' + S.n + '</b>' + (on ? '' : '（' + S.lvl + ' 级解锁）') + '　冷却 ' + S.cd + ' 秒' + (cd ? '（剩余 ' + cd.toFixed(1) + '）' : '') + '<br><span class="dim">' + S.desc + '。伤害随佣兵等级提升，自动施放。</span></div>'; }).join('');
   h += '<div class="sec">佣兵装备</div><div class="row" style="gap:14px">';
   for (const sl of MERC_SLOTS) h += '<div style="text-align:center"><div class="eql">' + SLOT_N[sl] + '</div>' + cellHTML(mc.eq[sl], 'merc:' + sl, 'big') + '</div>';
-  h += '</div><div class="dim">左键点击物品栏中的装备给佣兵穿上；点击佣兵装备卸下。武器限：' + T.fams.map(f => FAMILIES[f].n).join('、') + '。佣兵等级随你提升。按 O 随时打开本面板。</div>';
+  h += '</div><div class="dim">' + (window.TOUCH ? '点物品栏中的装备给佣兵穿上；点佣兵装备卸下。' : '左键点击物品栏中的装备给佣兵穿上；点击佣兵装备卸下。') + '武器限：' + T.fams.map(f => FAMILIES[f].n).join('、') + '。佣兵等级随你提升。按 O 随时打开本面板。</div>';
   return h;
 }
 function smithHTML() {
@@ -1116,7 +1152,7 @@ function smithHTML() {
   let h = head(npc ? npc.n : '铁匠');
   h += `<div class="say">“需要在装备上开个孔？或者处理一下那些宝石？交给我吧。”</div>`;
   h += `<div class="row"><button class="btn ${G.smithMode === 'socket' ? 'gold' : ''}" data-act="smithmode" data-arg="socket">打孔模式</button><button class="btn ${G.smithMode === 'unsocket' ? 'gold' : ''}" data-act="smithmode" data-arg="unsocket">拆除宝石模式</button></div>`;
-  h += `<div class="dim">${G.smithMode === 'socket' ? '右键点击物品栏或身上的装备，为其增加一个插孔。费用：300 + 物品等级×50 金币。暗金与套装物品无法打孔。' : '右键点击装备，清空所有插孔中的宝石（宝石会损毁）。费用：200 金币。'}</div>`;
+  h += `<div class="dim">${G.smithMode === 'socket' ? (window.TOUCH ? '点装备选“打孔”' : '右键点击物品栏或身上的装备') + '，为其增加一个插孔。费用：300 + 物品等级×50 金币。暗金与套装物品无法打孔。' : (window.TOUCH ? '点装备选“拆除宝石”' : '右键点击装备') + '，清空所有插孔中的宝石（宝石会损毁）。费用：200 金币。'}</div>`;
   h += `<div class="sec">宝石合成</div><div class="dim">将物品栏中 3 颗同类、同级宝石合成为 1 颗更高级的宝石（碎裂 → 普通 → 完美）；3 枚同种符文合成为 1 枚高一阶的符文。</div><button class="btn" data-act="combine">合成宝石 / 符文</button>`;
   h += `<div class="sec">符文之语</div><div class="dim">将符文<b>按顺序</b>镶入<b>普通（白色）</b>、插孔数<b>恰好相等</b>的底材即可组成。拆除宝石会将其还原为普通装备（符文损毁）。</div><div class="dim">符文阶位：${RUNE_ORDER.map(k => `<span style="color:${RUNES[k].c}">${RUNES[k].n}</span>`).join(' → ')}</div>`;
   for (const W of RUNEWORDS) h += `<div class="rwl"><b style="color:${RAR.runeword.c}">${W.n}</b> <span class="dim">Lv${W.lvl} · ${W.r.length}孔 ${W.t.map(c => RW_CAT_N[c]).join('/')}</span><br>${W.r.map(k => `<span style="color:${RUNES[k].c}">${RUNES[k].n}</span>`).join(' + ')}　<span class="aff">${Object.entries(W.s).map(([k, v]) => rangeTxt(k, v)).join('，')}</span></div>`;
@@ -1132,7 +1168,7 @@ function gambleHTML() {
 }
 function stashHTML() {
   const p = G.p; let h = head('储物箱');
-  h += `<div class="dim">左键取出物品；在物品栏中右键存入。储物箱在所有难度和章节中共享。</div><div class="grid stash">`;
+  h += `<div class="dim">${window.TOUCH ? '点物品取出；在物品栏中点物品选“存入”。' : '左键取出物品；在物品栏中右键存入。'}储物箱在所有难度和章节中共享。</div><div class="row"><button class="btn sm" data-act="stashgems">存入全部宝石/符文</button><button class="btn sm" data-act="sortstash">整理储物箱</button></div><div class="grid stash">`;
   for (let i = 0; i < 80; i++) h += cellHTML(p.stash[i], 'stash:' + i);
   return h + '</div>';
 }
@@ -1169,6 +1205,8 @@ $('btnKeys').onclick = () => $('keys').classList.add('show');
 $('btnKeysClose').onclick = () => $('keys').classList.remove('show');
 $('keys').onclick = e => { if (e.target.id === 'keys') $('keys').classList.remove('show'); };
 $('optDmg').checked = OPTS.dmgNum; $('optDmg').onchange = () => setDmgNum($('optDmg').checked);
+$('optAutoHp').value = String(OPTS.autoHp || 0); $('optAutoHp').onchange = () => { OPTS.autoHp = +$('optAutoHp').value; saveOpts(); };
+$('optHideMagic').value = String(OPTS.hideMagic || 0); $('optHideMagic').onchange = () => { OPTS.hideMagic = +$('optHideMagic').value; saveOpts(); };
 $('btnHelpClose').onclick = () => $('help').classList.remove('show');
 $('btnQuit').onclick = () => { saveGame(); G.paused = false; $('menu').classList.add('hidden'); G = null; $('left').classList.add('hidden'); $('inv').classList.add('hidden'); $('log').innerHTML = ''; showTitle(); };
 function showTitle() {
@@ -1218,4 +1256,6 @@ function startGame(p) {
 }
 showTitle();
 
-document.addEventListener('mouseover', e => { const el = e.target.closest && e.target.closest('[data-sk]'); window.__hoverSk = el ? el.dataset.sk : null; });
+document.addEventListener('mouseover', e => { const el = e.target.closest && e.target.closest('[data-sk]'); window.__hoverSk = el ? el.dataset.sk : null; const c = e.target.closest && e.target.closest('[data-loc]'); window.__hoverLoc = c ? c.dataset.loc : null; });
+// 锁定 / 解锁物品：锁定的物品不能出售，也不会被“一键出售”卖掉
+function toggleLock(loc) { const it = getLoc(loc); if (!it) return; it.locked = !it.locked; addMsg((it.locked ? '已锁定：' : '已解锁：') + it.name, it.locked ? '#ffd060' : '#aaa'); renderPanels(); }

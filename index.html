@@ -153,6 +153,8 @@ html.phone #left{left:calc(10px + var(--sl,0px) / var(--pz,1.15))}html.phone #in
 .plus.minus{background:#2a1410;border-color:#a05040;color:#f09080}.plus.nm{margin-left:4px}
 .srow b{width:64px}.pendv{color:#5ee05e;font-style:normal;font-weight:bold;margin-left:4px;font-size:12px}
 .skbtns{display:flex;flex-direction:column;gap:4px;flex:none}.skbtns .plus{margin-left:0}
+.bslots{display:flex;align-items:center;gap:4px;margin-top:4px;font-size:11px;color:#9a8a6a}.bslot{width:22px;height:20px;padding:0;background:#211a10;border:1px solid #5a4a2a;color:#b8a070;font-size:11px;cursor:pointer}.bslot.on{background:#5a4210;border-color:var(--gold);color:#fff0c0}
+.touch .bslot{width:32px;height:28px;font-size:13px}
 .pendbar{position:sticky;top:-10px;z-index:3;display:flex;gap:8px;align-items:center;background:#22190c;border:1px solid var(--gold);box-shadow:0 4px 14px rgba(0,0,0,.8);padding:6px 8px;margin:6px 0}
 .pendbar span{margin-right:auto;color:var(--gold2)}.pendbar b{color:#5ee05e}
 .kv{display:grid;grid-template-columns:1fr 1fr;gap:2px 14px}
@@ -167,6 +169,7 @@ html.phone #left{left:calc(10px + var(--sl,0px) / var(--pz,1.15))}html.phone #in
 .cell{width:38px;height:38px;background:#0a0705;box-shadow:inset 0 0 8px #000;border:1px solid #3a2e1c;display:flex;align-items:center;justify-content:center;font-size:18px;position:relative;cursor:pointer}
 .grid.stash .cell{width:34px;height:34px;font-size:16px}
 .cell.big{width:56px;height:56px;font-size:26px}
+html.phone .equip{grid-template-columns:repeat(5,1fr);grid-template-areas:"helm amulet weapon armor offhand" "gloves ring1 belt ring2 boots";gap:2px 4px;margin-bottom:6px}html.phone .cell.big{width:46px;height:46px;font-size:22px}html.phone .eql{font-size:9px;line-height:11px}html.phone #inv .hint{display:none}html.phone #inv .goldv{margin-top:5px}
 .cell.has:hover{background:#2a2010;border-color:var(--gold)!important}
 .cell.gq{animation:gqp 2.6s ease-in-out infinite}
 @keyframes gqp{0%,100%{box-shadow:inset 0 0 8px #000,0 0 2px var(--gq)}50%{box-shadow:inset 0 0 12px var(--gq),0 0 7px var(--gq)}}
@@ -174,7 +177,9 @@ html.phone #left{left:calc(10px + var(--sl,0px) / var(--pz,1.15))}html.phone #in
 .cell.pend{outline:2px solid var(--gold2)}
 .cell img{width:100%;height:100%;pointer-events:none;image-rendering:auto}
 .cell .so{position:absolute;bottom:0;right:2px;font-size:8px;font-style:normal;color:#bbb;letter-spacing:-1px}
-.goldv{margin-top:8px;color:#e0c060}
+.cell .lk{position:absolute;top:0;left:1px;font-size:9px;font-style:normal;filter:drop-shadow(0 0 1px #000)}
+.goldv{margin-top:8px;color:#e0c060;display:flex;align-items:center;gap:10px}.goldv .btn{margin-left:auto}
+.btn.sm{padding:3px 10px;font-size:12px;min-height:0}.touch .btn.sm{padding:6px 12px;font-size:13px}
 .hint{font-size:11px;color:var(--dim);margin-top:4px}
 /* 技能 */
 .skc{display:flex;gap:8px;border:1px solid #2e2416;background:#130f0a;padding:8px;margin:6px 0;cursor:pointer;align-items:flex-start}
@@ -229,8 +234,10 @@ html.phone #left{left:calc(10px + var(--sl,0px) / var(--pz,1.15))}html.phone #in
 /* 菜单 */
 #menu,#death{z-index:40;background:rgba(0,0,0,.75)}
 #menu .box,#death .box{background:var(--stone),#1a150f;box-shadow:inset 0 0 0 1px #8a6a30,inset 0 0 40px #000;border:1px solid var(--line);padding:24px 40px;display:flex;flex-direction:column;gap:10px;align-items:stretch;min-width:260px;text-align:center}
+#menu .box{max-height:calc(100% - 16px);overflow-y:auto;-webkit-overflow-scrolling:touch}.touch #menu .box{padding:12px 30px;gap:7px}.touch #menu .btn.big{padding:7px 26px}.touch #menu h2{margin:0 0 2px!important}
 #death h2{color:#c02020;font-size:40px;margin:0;letter-spacing:10px}
 .vol{display:flex;align-items:center;justify-content:space-between;gap:12px;color:#d8c8a0;font-size:14px}.vol input{accent-color:#c8a050;width:160px}
+.osel{background:#1c150c;color:#e8d8b0;border:1px solid #6a5430;font:inherit;font-size:13px;padding:3px 4px;width:160px}
 #help{position:fixed;inset:0;z-index:45;background:rgba(0,0,0,.8);display:none;align-items:center;justify-content:center}
 #help.show{display:flex}
 #keys{position:fixed;inset:0;z-index:46;background:rgba(0,0,0,.72);display:none;align-items:center;justify-content:center}#keys.show{display:flex}
@@ -351,6 +358,8 @@ html.phone .panel{max-height:calc((var(--lh, 100vh) - 20px) / var(--pz,1.15));pa
     <label class="vol">音乐音量 <input type="range" id="volMusic" min="0" max="100"></label>
     <label class="vol">音效音量 <input type="range" id="volSfx" min="0" max="100"></label>
     <label class="vol">显示伤害数字 <input type="checkbox" id="optDmg" style="width:18px;height:18px"></label>
+    <label class="vol">自动喝药 <select id="optAutoHp" class="osel"><option value="0">关闭</option><option value="30">生命低于 30%</option><option value="40">生命低于 40%</option><option value="50">生命低于 50%</option></select></label>
+    <label class="vol">隐藏低级魔法物品 <select id="optHideMagic" class="osel"><option value="0">不隐藏</option><option value="10">低于区域等级 10 级</option><option value="5">低于区域等级 5 级</option><option value="99">全部隐藏</option></select></label>
     <button id="btnGuide" class="btn big gold">游戏攻略</button>
     <button id="btnKeys" class="btn big">快捷键一览</button>
     <button id="btnHelp" class="btn big">操作说明</button>

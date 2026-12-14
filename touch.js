@@ -47,9 +47,9 @@ if (TCH.on) (function () {
   // 最近的可攻击敌人（优先保持当前目标）
   function autoTarget(range = 560) {
     const p = G.p, a = p.act;
-    if (a && a.m && !a.m.dead && Math.hypot(a.m.x - p.x, a.m.y - p.y) < range) return a.m;
+    if (a && a.m && !a.m.dead && !a.m.hidden && Math.hypot(a.m.x - p.x, a.m.y - p.y) < range) return a.m;
     let best = null, bd = range;
-    for (const m of G.mobs) { if (m.dead) continue; const d = Math.hypot(m.x - p.x, m.y - p.y); if (d < bd && los(p, m)) { bd = d; best = m; } }
+    for (const m of G.mobs) { if (m.dead || m.hidden) continue; const d = Math.hypot(m.x - p.x, m.y - p.y); if (d < bd && los(p, m)) { bd = d; best = m; } }
     return best;
   }
   // 手指比鼠标粗：点不中时找手指附近的敌人
@@ -57,7 +57,7 @@ if (TCH.on) (function () {
     if (G.hoverMob || G.hoverLabel || G.hoverObj) return;
     let best = null, bd = 1e9;
     for (const m of G.mobs) {
-      if (m.dead) continue; const [sx, sy] = iso(m.x, m.y); const L = LOOK[m.kind];
+      if (m.dead || m.hidden) continue; const [sx, sy] = iso(m.x, m.y); const L = LOOK[m.kind];
       const h = figHeight(L) * (m.r / 12) * R.z * (L.scale || 1);
       const d = Math.hypot(mouse.x - sx, mouse.y - (sy - h / 2));
       if (d < 46 + h * 0.25 && d < bd) { bd = d; best = m; }
@@ -93,11 +93,23 @@ if (TCH.on) (function () {
   // HUD 按钮比较小：点到按钮附近也算
   const _hc = hudClick;
   hudClick = function (x, y) {
-    if (_hc(x, y)) return true;
-    let best = null, bd = 14;
-    for (const b of G.hud) { const dx = Math.max(b.x - x, 0, x - b.x - b.w), dy = Math.max(b.y - y, 0, y - b.y - b.h), d = Math.hypot(dx, dy); if (d < bd) { bd = d; best = b; } }
-    return best ? _hc(best.x + best.w / 2, best.y + best.h / 2) : false;
+    let best = null, bd = 14.01;
+    for (const b of G.hud) { const dx = Math.max(b.x - x, 0, x - b.x - b.w), dy = Math.max(b.y - y, 0, y - b.y - b.h), d = Math.hypot(dx, dy); if (d < bd) { bd = d; best = b; } if (!d) break; }
+    if (!best) return false;
+    // 快捷栏：点一下立即对最近的敌人施放；按住 0.45 秒设为右下施放按钮的技能
+    if (best.act === 'rskill' && G.p.skills[best.arg] && skLvl(best.arg)) {
+      const id = best.arg; quickCast(id); clearTimeout(TCH.barLP);
+      TCH.barLP = setTimeout(() => { if (G && G.p && G.p.rskill !== id) { G.p.rskill = id; refreshUI(); addMsg('施放按钮技能：' + SKILLS[id].n, '#ffd060'); } }, 450);
+      return true;
+    }
+    return _hc(best.x + best.w / 2, best.y + best.h / 2);
   };
+  function quickCast(id) {
+    const p = G.p; if (p.dead) return; const m = autoTarget();
+    let x, y; if (m) { x = m.x; y = m.y; } else { const f = p.face || 0; x = p.x + Math.cos(f) * 150; y = p.y + Math.sin(f) * 150; }
+    if (SKILLS[id].type === 'attack' && !m) { addMsg('附近没有敌人', '#aaa'); return; }
+    p.act = { k: 'skill', id, m, x, y, hold: false }; p.path = null;
+  }
   const _dh = drawHUD;
   drawHUD = function () {
     _dh();
@@ -157,6 +169,7 @@ if (TCH.on) (function () {
       if (TCH.pinch && t.identifier === TCH.pinch.b) TCH.pinch = null;
       if (TCH.move && t.identifier === TCH.move.id) {
         if (TCH.pinch) TCH.pinch = null;
+        clearTimeout(TCH.barLP);
         TCH.move = null;
         if (!TCH.atk) { mouse.l = false; if (G && G.p && G.p.act) G.p.act.hold = false; }
       }
@@ -220,7 +233,7 @@ if (TCH.on) (function () {
     if (a === 'inv') {
       if (L === 'merc' && it.kind === 'eq' && p.merc) return [['l', '给佣兵装备']];
       const l = it.kind === 'gem' ? '镶嵌' : it.kind === 'eq' ? '装备' : null, out = l ? [['l', l]] : [];
-      if (L === 'shop') out.push(['r', `出售（${sellPrice(it)} 金币）`]);
+      if (L === 'shop' && !it.locked) out.push(['r', `出售（${sellPrice(it)} 金币）`]);
       else if (L === 'stash') out.push(['r', '存入储物箱']);
       else if (L === 'smith' && it.kind === 'eq') out.push(['r', G.smithMode === 'socket' ? '打孔' : '拆除宝石']);
       return out;
@@ -238,7 +251,7 @@ if (TCH.on) (function () {
     if (it.kind === 'eq' && !loc.startsWith('eq')) {
       const cur = cmpCur(it); html = cur ? compareHTML(it, cur, loc.startsWith('shop') ? 'buy' : '') : `<div class="tipcol">${html}</div>`;
     } else html = `<div class="tipcol">${html}</div>`;
-    const acts = actsFor(loc).map(([k, n]) => `<button class="btn${k === 'l' ? ' gold' : ''}" data-tact="${k}">${n}</button>`).join('');
+    const acts = actsFor(loc).concat(/^(inv|stash|eq):/.test(loc) ? [['k', it.locked ? '解锁' : '锁定']] : []).map(([k, n]) => `<button class="btn${k === 'l' ? ' gold' : ''}" data-tact="${k}">${n}</button>`).join('');
     html += `<div class="tacts">${acts}<button class="btn" data-tact="x">关闭</button></div>`;
     const r = el.getBoundingClientRect(); tip.classList.add('tact'); showTip(html, r.right - 10, r.top);
   }
@@ -261,6 +274,7 @@ if (TCH.on) (function () {
       e.stopPropagation(); e.preventDefault(); const loc = TCH.sel;
       if (loc && ta.dataset.tact === 'r' && dangerMsg(loc, true) && !ta.dataset.armed) { armOK(loc, true); ta.dataset.armed = 1; ta.textContent = '再点一次确认'; ta.classList.add('warn'); return; }
       tSel(null);
+      if (loc && ta.dataset.tact === 'k') { toggleLock(loc); return; }
       if (loc && ta.dataset.tact !== 'x') clickLoc(loc, ta.dataset.tact === 'r');
       return;
     }

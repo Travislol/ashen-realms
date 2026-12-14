@@ -77,7 +77,7 @@ function drawGround() {
       gi.x = _gx; gi.y = _gy; continue;
     }
     if (gi.gold) { for (let i = 0; i < 4; i++) { ctx.fillStyle = rg(ctx, gi.x + i * 2 - 3, gi.y + (i % 2) * 2, 0.3, 3, ['#fff2a0', '#d8a830', '#6a4a10']); ctx.beginPath(); ctx.ellipse(gi.x + i * 2.4 - 3, gi.y + (i % 2) * 2.4, 3, 3, 0, 0, 6.283); ctx.fill(); } }
-    else if (gi.pot) { ctx.fillStyle = { hp: '#d02020', mp: '#2040e0', rj: '#a020c0' }[gi.pot]; ctx.beginPath(); ctx.arc(gi.x, gi.y, 4.5, 0, 6.283); ctx.fill(); ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.fillRect(gi.x - 2, gi.y - 2, 1.5, 1.5); }
+    else if (gi.pot) { const h = gi.mag ? gi.mag.h || 0 : 0, px = gi.x - h, py = gi.y - h; if (h) { ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.beginPath(); ctx.ellipse(gi.x, gi.y, 3.5, 3.5, 0, 0, 6.283); ctx.fill(); } ctx.fillStyle = { hp: '#d02020', mp: '#2040e0', rj: '#a020c0' }[gi.pot]; ctx.beginPath(); ctx.arc(px, py, 4.5, 0, 6.283); ctx.fill(); ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.fillRect(px - 2, py - 2, 1.5, 1.5); }
     else {
       const it = gi.it, ic = itemIconC(it);
       if (it.rarity === 'unique' || it.rarity === 'set') { ctx.globalCompositeOperation = 'lighter'; blot(ctx, gi.x, gi.y, 16 + Math.sin(R.t * 3) * 2, it.rarity === 'unique' ? '#c09040' : '#40c040', 0.5); ctx.globalCompositeOperation = 'source-over'; }

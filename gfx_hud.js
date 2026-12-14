@@ -248,7 +248,7 @@ function bakeHudPanel(p) {
   c.fillStyle = lg(c, 0, xpy, 0, xpy + 6, ['#fff0a0', '#c89830', '#6a4a10']); c.fillRect(x0, xpy, tw * Math.min(1, p.xp / xpNext(p.lvl)), 6);
   c.fillStyle = 'rgba(0,0,0,0.6)'; for (let i = 1; i < 10; i++) c.fillRect(x0 + tw * i / 10, xpy, 1, 6);
   c.font = '11px ' + SERIF; c.textAlign = 'center'; c.fillStyle = '#d8c8a0';
-  c.fillText(`等级 ${p.lvl}  ·  经验 ${p.xp} / ${xpNext(p.lvl)}${p.rskill ? '  ·  右键：' + SKILLS[p.rskill].n : ''}`, VW / 2, xpy - 5);
+  c.fillText(`等级 ${p.lvl}  ·  经验 ${p.xp} / ${xpNext(p.lvl)}${p.rskill && !window.TOUCH ? '  ·  右键：' + SKILLS[p.rskill].n : ''}`, VW / 2, xpy - 5);
   // 药水
   const pots = [['hp', 'Q', '#d01818'], ['mp', 'E', '#2040e0'], ['rj', 'R', '#a020c0']];
   const px0 = x0 - 3 * 44 - 22;

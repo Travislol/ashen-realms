@@ -19,6 +19,20 @@ if (TCH.on) (function () {
     <div id="tJoy"><div class="jb"></div><div class="jk"></div></div>`;
   document.body.appendChild(pad);
   // （竖屏提示层已不需要：竖屏时整体旋转显示）
+  // ---------- 按键手感：按下缩小发亮、松开回弹、外圈扩散；支持的设备上轻震 ----------
+  // iPhone（iOS 18 起）不支持 navigator.vibrate，但点击“开关”样式的复选框会触发系统轻触反馈
+  const hapL = document.createElement('label'); hapL.id = 'hapL'; hapL.innerHTML = '<input type="checkbox" switch>';
+  hapL.style.cssText = 'position:fixed;left:-200px;top:0;width:1px;height:1px;opacity:0;pointer-events:none'; document.body.appendChild(hapL);
+  window.haptic = function (ms = 10) {
+    if (OPTS.haptic === false) return;
+    try { if (navigator.vibrate) navigator.vibrate(ms); else hapL.click(); } catch (e) {}
+  };
+  function press(el, ms) { if (!el) return; el.classList.add('dn'); el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); haptic(ms); }
+  function release(el) { if (el) el.classList.remove('dn'); }
+  pad.addEventListener('touchend', e => { const b = e.target.closest('.tb'); if (b && b !== tJoy) release(b); }, { passive: true });
+  pad.addEventListener('touchcancel', e => { const b = e.target.closest('.tb'); if (b) release(b); }, { passive: true });
+  // 面板里的按钮、物品格：按下时有按压效果和轻震
+  document.addEventListener('touchstart', e => { const b = e.target.closest && e.target.closest('.btn,.plus,.bslot,.cell.has,.gtab,.sktab,[data-tact]'); if (b) haptic(6); }, { passive: true });
   const tCast = $('tCast'), tAtk = $('tAtk'), tJoy = $('tJoy'), tKnob = tJoy.querySelector('.jk');
   // ---------- 左下摇杆 ----------
   const JR = 52; // 摇杆可推动半径
@@ -33,7 +47,7 @@ if (TCH.on) (function () {
     if (!G || !G.map || G.paused || TCH.joy) return;
     const t = e.changedTouches[0], r = tJoy.getBoundingClientRect();
     TCH.joy = { id: t.identifier, cx: r.left + r.width / 2, cy: r.top + r.height / 2, jx: 0, jy: 0, m: 0 };
-    tJoy.classList.add('on'); joySet(t);
+    tJoy.classList.add('on'); joySet(t); haptic(5);
     const p = G.p; if (p.act && (p.act.k === 'move' || p.act.k === 'attack')) { p.act = null; p.path = null; }
   }, { passive: false });
   tJoy.addEventListener('touchmove', e => { e.preventDefault(); const j = TCH.joy; if (!j) return; const t = findT(e.changedTouches, j.id); if (t) joySet(t); }, { passive: false });
@@ -96,6 +110,7 @@ if (TCH.on) (function () {
     let best = null, bd = 14.01;
     for (const b of G.hud) { const dx = Math.max(b.x - x, 0, x - b.x - b.w), dy = Math.max(b.y - y, 0, y - b.y - b.h), d = Math.hypot(dx, dy); if (d < bd) { bd = d; best = b; } if (!d) break; }
     if (!best) return false;
+    TCH.hudDn = { x: best.x, y: best.y, w: best.w, h: best.h, t: performance.now() }; haptic(best.act === 'rskill' ? 12 : 8);
     // 快捷栏：点一下立即对最近的敌人施放；按住 0.45 秒设为右下施放按钮的技能
     if (best.act === 'rskill' && G.p.skills[best.arg] && skLvl(best.arg)) {
       const id = best.arg; quickCast(id); clearTimeout(TCH.barLP);
@@ -113,6 +128,12 @@ if (TCH.on) (function () {
   const _dh = drawHUD;
   drawHUD = function () {
     _dh();
+    const hd = TCH.hudDn, ht = hd ? (performance.now() - hd.t) / 1000 : 9;
+    if (ht < 0.28) { // 屏幕上的快捷栏、药水、菜单按钮：按下时闪亮 + 外框扩散
+      const k = ht / 0.28, cx = hd.x + hd.w / 2, cy = hd.y + hd.h / 2, sx = hd.w / 2 + 10 * k, sy = hd.h / 2 + 10 * k;
+      ctx.save(); ctx.globalAlpha = (1 - k) * 0.35; ctx.fillStyle = '#fff4d0'; ctx.fillRect(hd.x, hd.y, hd.w, hd.h);
+      ctx.globalAlpha = 1 - k; ctx.strokeStyle = '#ffd77a'; ctx.lineWidth = 2.5 * (1 - k) + 0.5; ctx.strokeRect(cx - sx, cy - sy, sx * 2, sy * 2); ctx.restore();
+    }
     if (TCH.cast && G.p.rskill) {
       const x = mouse.x, y = mouse.y, k = 1 + Math.sin(R.t * 10) * 0.12;
       ctx.save(); ctx.strokeStyle = 'rgba(255,214,120,0.9)'; ctx.lineWidth = 2;
@@ -184,7 +205,7 @@ if (TCH.on) (function () {
     if (!live() || TCH.cast) return;
     if (!G.p.rskill || !skLvl(G.p.rskill)) { addMsg('还没有可施放的技能：打开“技能”面板学习，点主动技能设为当前技能', '#aaa'); return; }
     const t = e.changedTouches[0], r = tCast.getBoundingClientRect();
-    TCH.cast = { id: t.identifier, cx: r.left + r.width / 2, cy: r.top + r.height / 2, dx: 0, dy: 0, drag: false };
+    TCH.cast = { id: t.identifier, cx: r.left + r.width / 2, cy: r.top + r.height / 2, dx: 0, dy: 0, drag: false }; press(tCast, 14);
     tCast.classList.add('on');
     mouse.r = true; updateHover(); setSkillAct(mouseW());
   }, { passive: false });
@@ -196,7 +217,7 @@ if (TCH.on) (function () {
   }, { passive: false });
   function castEnd(e) {
     e.preventDefault(); const c = TCH.cast; if (!c || !findT(e.changedTouches, c.id)) return;
-    TCH.cast = null; mouse.r = false; tCast.classList.remove('on');
+    TCH.cast = null; mouse.r = false; tCast.classList.remove('on'); release(tCast);
     if (moveHeld()) { const a = findT(e.touches, TCH.move.id); if (a) { mouse.x = a.clientX; mouse.y = a.clientY; } }
   }
   tCast.addEventListener('touchend', castEnd, { passive: false });
@@ -205,13 +226,13 @@ if (TCH.on) (function () {
   tAtk.addEventListener('touchstart', e => {
     e.preventDefault(); e.stopPropagation(); tSel(null); closePopups();
     if (!live()) return;
-    TCH.atk = true; mouse.l = true; tAtk.classList.add('on');
+    TCH.atk = true; mouse.l = true; tAtk.classList.add('on'); press(tAtk, 12);
     const m = autoTarget(); if (m) { G.p.act = { k: 'attack', m, hold: true }; G.p.path = null; }
     else addMsg('附近没有敌人', '#aaa');
   }, { passive: false });
   function atkEnd(e) {
     e.preventDefault(); if (!TCH.atk) return;
-    TCH.atk = false; tAtk.classList.remove('on');
+    TCH.atk = false; tAtk.classList.remove('on'); release(tAtk);
     if (!moveHeld()) { mouse.l = false; if (G && G.p && G.p.act) G.p.act.hold = false; }
   }
   tAtk.addEventListener('touchend', atkEnd, { passive: false });
@@ -221,7 +242,7 @@ if (TCH.on) (function () {
     const b = e.target.closest('.ts'); if (!b) return;
     e.preventDefault(); tSel(null);
     if (!G || !G.map || G.paused) return;
-    const k = b.dataset.t;
+    const k = b.dataset.t; press(b, 10);
     if (k === 'tp') { if (!G.p.dead) townPortal(); }
     else if (k === 'merc') toggleLeft('merc');
     else if (k === 'alt') { TCH.alt = !TCH.alt; keys.Alt = TCH.alt; b.classList.toggle('on', TCH.alt); addMsg('显示全部地面物品：' + (TCH.alt ? '开' : '关'), '#ffd060'); }
@@ -267,6 +288,7 @@ if (TCH.on) (function () {
   // 触屏不需要悬停提示（模拟出来的鼠标移动会误触发）
   addEventListener('mousemove', e => { if (e.target !== cv) e.stopPropagation(); }, true);
   addEventListener('click', e => {
+    if (e.target === hapL || e.target.parentNode === hapL) { e.stopPropagation(); return; } // 震动用的隐藏开关
     if (!G || !G.map) return;
     if (performance.now() - TCH.noClick < 700) { e.stopPropagation(); e.preventDefault(); TCH.noClick = 0; return; }
     const ta = e.target.closest && e.target.closest('[data-tact]');

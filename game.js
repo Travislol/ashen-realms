@@ -1038,6 +1038,18 @@ function hurtAlly(a, v) {
   if (a.hp <= 0 && a.merc) mercDied(a);
   if (a.hp <= 0) { a.dead = true; G.fx.push({ type: 'boom', x: a.x, y: a.y, r: 25, t: 0.3, life: 0.3, c: '#888' }); }
 }
+// 打击感：暴击、重击、击杀时短暂卡帧（顿帧）并轻微震屏；同伴造成的伤害不触发，避免画面一直卡
+function impactFeel(m, crit, big, kill) {
+  let hs = 0, sh = 0;
+  if (kill && m.ai === 'boss') { hs = 0.2; sh = 10; }
+  else if (kill && m.elite) { hs = 0.08; sh = 5; }
+  else if (crit) { hs = 0.055; sh = 3.5; }
+  else if (big) { hs = 0.04; sh = 2.5; }
+  else if (kill) { hs = 0.025; sh = 1.5; }
+  if (typeof R === 'undefined') return;
+  if (hs && R.t >= (G.hsCD || 0)) { G.hitStop = Math.max(G.hitStop || 0, hs); G.hsCD = R.t + hs + 0.12; }
+  if (sh) R.shake = Math.max(R.shake, sh);
+}
 function hurtMob(m, o, opt = {}) {
   if (m.dead) return 0;
   if (m.ai === 'stalker') m.revealT = Math.max(m.revealT || 0, 3);
@@ -1055,7 +1067,9 @@ function hurtMob(m, o, opt = {}) {
   if (total > 0) {
     m.hp -= total; m.flash = 0.1;
     { let he = 'phys', hv = 0; for (const k in o) if (k !== 'crit' && o[k] > hv) { hv = o[k]; he = k; } m.hitE = he; m.hitT = 0.3; m.hitA = Math.atan2(m.y - G.p.y, m.x - G.p.x); m.hitBig = !!o.crit || total > m.maxhp * 0.25; }
-    G.fx.push({ type: 'hit', x: m.x, y: m.y, t: 0.06, life: 0.06, bone: m.shape === 'skeleton' || m.shape === 'ghost', big: !!o.crit || total > m.maxhp * 0.3, c: m.c });
+    const mine = !(G.allyHit || opt.noLeech === 1), big = !!o.crit || total > m.maxhp * 0.3;
+    G.fx.push({ type: 'hit', x: m.x, y: m.y, t: 0.06, life: 0.06, bone: m.shape === 'skeleton' || m.shape === 'ghost', big, c: m.c, e: m.hitE, a: m.hitA, crit: !!o.crit && mine });
+    if (mine) impactFeel(m, !!o.crit, big, m.hp <= 0);
     const ph = o.phys || 0; const col = o.crit ? '#ffcc00' : (o.fire || 0) > ph ? '#ff9040' : (o.cold || 0) > ph ? '#8de0ff' : (o.light || 0) > ph ? '#ffff80' : (o.magic || 0) > ph ? '#d8a0ff' : (o.poison || 0) > ph ? '#80ff40' : '#fff';
     { let sz = dmgTextSize(total, m.maxhp); if (o.crit) sz = Math.min(40, Math.round(sz * 1.4) + 4);
       floatText(m.x + rnd(-10, 10), m.y - m.r - 6, Math.round(total) + (o.crit ? '!' : ''), col, { sz, crit: !!o.crit, dmg: true }); }

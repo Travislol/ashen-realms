@@ -49,8 +49,13 @@ function spawnFromFx(f) {
     case 'hit': {
       const n = f.big ? 16 : 7;
       for (let i = 0; i < n; i++) part({ x: f.x, y: f.y, z: 18 + Math.random() * 10, vx: rr(-150, 150), vy: rr(-150, 150), vz: rr(60, 160), grav: 420, t: 1, s: rr(1.6, 3.2), c: f.bone ? '#e8e0c8' : (Math.random() < 0.5 ? '#a00c0c' : '#6a0606'), add: false, blood: !f.bone, drag: 0.98 });
-      part({ x: f.x, y: f.y, z: 22, t: 0.12, s: f.big ? 22 : 13, glow: '255,235,200' });
-      sparks(f.x, f.y, 22, f.big ? 10 : 4, '#fff0c0', 220);
+      const e = EC[f.e] ? f.e : 'phys', a = f.a || 0;
+      part({ x: f.x, y: f.y, z: 22, t: f.big ? 0.16 : 0.12, s: f.big ? 30 : 16, glow: EC[e] });
+      part({ x: f.x, y: f.y, z: 22, t: 0.08, s: f.big ? 14 : 8, glow: '255,255,255' });
+      sparks(f.x, f.y, 22, f.big ? 8 : 4, '#fff0c0', 220);
+      // 顺着打击方向喷出的元素色火花
+      for (let i = 0, n = f.big ? 11 : 5; i < n; i++) { const an = a + rr(-0.55, 0.55), v = rr(160, f.big ? 440 : 300); part({ x: f.x, y: f.y, z: 20, vx: Math.cos(an) * v, vy: Math.sin(an) * v, vz: rr(30, 170), grav: 320, drag: 0.9, t: rr(0.16, 0.34), s: 2, streak: 0.05, c: `rgb(${i % 2 ? EC[e] : EC2[e]})` }); }
+      if (f.crit) { G.fx.push({ type: 'ring', x: f.x, y: f.y, r: 6, maxR: 34, t: 0.22, life: 0.22, c: '#ffe080', w: 3 }); R.flash = Math.max(R.flash, 0.04); }
       break;
     }
     case 'boom': {
@@ -123,7 +128,7 @@ function spawnFromFx(f) {
       const e = f.elem || elemOfColor(f.c), c = EC[e];
       for (let i = 0; i < 30; i++) { const an = Math.random() * 6.283, d = rr(60, 140); part({ x: f.x + Math.cos(an) * d, y: f.y + Math.sin(an) * d, z: rr(10, 70), vx: -Math.cos(an) * d * 2.6, vy: -Math.sin(an) * d * 2.6, vz: rr(-20, 20), t: 0.38, s: rr(2.4, 4.4), glow: c, drag: 0.97 }); }
       part({ x: f.x, y: f.y, z: 50, t: 0.5, s: 70, glow: c });
-      if (f.pat === 'meteor') { R.flash = Math.max(R.flash, 0.08); for (let i = 0; i < 12; i++) part({ x: f.x + rr(-12, 12), y: f.y + rr(-12, 12), z: 60, vz: rr(300, 520), t: 0.5, s: 2.4, streak: 0.05, c: `rgb(${EC2[e]})` }); }
+      if (f.pat === 'meteor') { R.flash = Math.max(R.flash, 0.08); for (let i = 0; i < 12; i++) part({ x: f.x + rr(-12, 12), y: f.y + rr(-12, 12), z: 60, vz: rr(300, 520), t: 0.5, s: 2.4, streak: 0.05, c: `rgb(${i % 2 ? EC[e] : EC2[e]})` }); }
       if (f.pat === 'summon') for (let i = 0; i < 20; i++) part({ x: f.x + rr(-60, 60), y: f.y + rr(-60, 60), z: 2, vz: rr(20, 60), t: rr(1, 1.6), s: rr(12, 20), grow: 1.3, c: 'rgba(60,20,80,0.55)', add: false, smoke: true });
       break;
     }

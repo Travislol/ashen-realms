@@ -19,7 +19,7 @@ let lastT = performance.now();
 function overlayOpen() { for (const id of ['guide', 'keys', 'help']) { const e = $(id); if (e && e.classList.contains('show')) return true; } return false; }
 function loop(now) {
   const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
-  if (G && G.map && !G.paused && !overlayOpen()) { try { update(dt); } catch (e) { console.error(e); } }
+  if (G && G.map && !G.paused && !overlayOpen()) { let sdt = dt; if (G.hitStop > 0) { G.hitStop -= dt; sdt = dt * 0.08; } try { update(sdt); } catch (e) { console.error(e); } }
   try { render(); } catch (e) { console.error(e); }
   requestAnimationFrame(loop);
 }
@@ -87,7 +87,7 @@ function update(dt) {
   for (const m of G.mobs) if (!m.dead && Math.abs(m.x - p.x) < 1400 && Math.abs(m.y - p.y) < 1400) updateMob(m, dt);
   separate();
   mercTick();
-  for (const a of G.allies) if (!a.dead) updateAlly(a, dt);
+  G.allyHit = 1; try { for (const a of G.allies) if (!a.dead) updateAlly(a, dt); } finally { G.allyHit = 0; }
   G.allies = G.allies.filter(a => !a.dead);
   updateProjs(dt);
   // 地面效果
@@ -1205,6 +1205,7 @@ $('btnKeys').onclick = () => $('keys').classList.add('show');
 $('btnKeysClose').onclick = () => $('keys').classList.remove('show');
 $('keys').onclick = e => { if (e.target.id === 'keys') $('keys').classList.remove('show'); };
 $('optDmg').checked = OPTS.dmgNum; $('optDmg').onchange = () => setDmgNum($('optDmg').checked);
+$('optHapRow').style.display = window.TOUCH ? '' : 'none'; $('optHap').checked = OPTS.haptic !== false; $('optHap').onchange = () => { OPTS.haptic = $('optHap').checked; saveOpts(); if (OPTS.haptic && window.haptic) haptic(12); };
 $('optAutoHp').value = String(OPTS.autoHp || 0); $('optAutoHp').onchange = () => { OPTS.autoHp = +$('optAutoHp').value; saveOpts(); };
 $('optHideMagic').value = String(OPTS.hideMagic || 0); $('optHideMagic').onchange = () => { OPTS.hideMagic = +$('optHideMagic').value; saveOpts(); };
 $('btnHelpClose').onclick = () => $('help').classList.remove('show');

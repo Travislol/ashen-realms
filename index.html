@@ -304,6 +304,11 @@ html.phone .panel{max-height:calc((var(--lh, 100vh) - 20px) / var(--pz,1.15));pa
 #tpad .tb b{font-size:22px;line-height:1;position:relative;z-index:1}
 #tpad .tb i{font-style:normal;font-size:11px;color:#d8c8a0;margin-top:2px;position:relative;z-index:1;max-width:90%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #tpad .tb.on{border-color:#ffd060;box-shadow:0 0 0 2px #000,0 0 16px rgba(255,200,80,.7);opacity:1}
+#tpad .tb{transition:transform .22s cubic-bezier(.34,1.9,.5,1),filter .12s}#tpad .tb.dn{transform:scale(.88);filter:brightness(1.4) saturate(1.2);transition:transform .05s,filter .05s}
+#tpad .tb.pop{animation:tpop .4s ease-out}@keyframes tpop{0%{box-shadow:0 0 0 2px #000,0 0 0 2px rgba(255,215,130,.95),0 0 18px rgba(255,200,90,.8)}100%{box-shadow:0 0 0 2px #000,0 0 0 18px rgba(255,215,130,0),0 0 18px rgba(255,200,90,0)}}
+.touch .btn,.touch .plus,.touch .bslot,.touch .cell,.touch .gtab,.touch .sktab{transition:transform .18s cubic-bezier(.34,1.9,.5,1),filter .1s}
+.touch .btn:active,.touch .plus:active,.touch .bslot:active,.touch .gtab:active,.touch .sktab:active{transform:scale(.93);filter:brightness(1.35);transition:transform .04s,filter .04s}
+.touch .cell.has:active{transform:scale(.9);filter:brightness(1.4);transition:transform .04s,filter .04s}
 #tpad .tcast{width:92px;height:92px;right:16px;bottom:120px;background:radial-gradient(circle at 45% 38%,var(--ec,#6a5a40),#140e08 78%)}
 #tpad .tcast b{font-size:38px}
 #tpad .tcast s{position:absolute;left:0;right:0;bottom:0;height:0;background:rgba(0,0,0,.6);z-index:0}
@@ -358,6 +363,7 @@ html.phone .panel{max-height:calc((var(--lh, 100vh) - 20px) / var(--pz,1.15));pa
     <label class="vol">音乐音量 <input type="range" id="volMusic" min="0" max="100"></label>
     <label class="vol">音效音量 <input type="range" id="volSfx" min="0" max="100"></label>
     <label class="vol">显示伤害数字 <input type="checkbox" id="optDmg" style="width:18px;height:18px"></label>
+    <label class="vol" id="optHapRow">按键震动 <input type="checkbox" id="optHap" style="width:18px;height:18px"></label>
     <label class="vol">自动喝药 <select id="optAutoHp" class="osel"><option value="0">关闭</option><option value="30">生命低于 30%</option><option value="40">生命低于 40%</option><option value="50">生命低于 50%</option></select></label>
     <label class="vol">隐藏低级魔法物品 <select id="optHideMagic" class="osel"><option value="0">不隐藏</option><option value="10">低于区域等级 10 级</option><option value="5">低于区域等级 5 级</option><option value="99">全部隐藏</option></select></label>
     <button id="btnGuide" class="btn big gold">游戏攻略</button>

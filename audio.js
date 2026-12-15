@@ -179,6 +179,7 @@ function sfx(name, x, y, opt = {}) {
   switch (name) {
     case 'swing': noise(t, 0.18, filt('bandpass', 2400, 1.6, gainEnv(t, 0.03, 0.35, 0.14, o), 700, t, 0.18), 1); break;
     case 'mswing': noise(t, 0.15, filt('bandpass', 1500, 1.4, gainEnv(t, 0.03, 0.18, 0.12, o), 500, t, 0.15)); break;
+    case 'crit': osc('triangle', 1650 + r() * 250, t, 0.16, gainEnv(t, 0.001, 0.16, 0.16, o), 1100); osc('sine', 70, t, 0.2, gainEnv(t, 0.002, 0.55, 0.2, o), 38); noise(t, 0.04, filt('highpass', 5000, 1, gainEnv(t, 0.001, 0.25, 0.04, o))); break;
     case 'hit':
       if (opt.bone) { noise(t, 0.06, filt('bandpass', 2600, 4, gainEnv(t, 0.001, 0.5, 0.06, o))); osc('triangle', 900 + r() * 300, t, 0.05, gainEnv(t, 0.001, 0.15, 0.05, o), 500); }
       else { noise(t, 0.12, filt('lowpass', 900, 1, gainEnv(t, 0.002, 0.55, 0.11, o))); osc('sine', 140, t, 0.12, gainEnv(t, 0.002, 0.5, 0.12, o), 60); }
@@ -242,7 +243,7 @@ function audioTick() {
   for (const f of G.fx) {
     if (AUD.seen.has(f)) continue; AUD.seen.add(f);
     switch (f.type) {
-      case 'hit': if (f.c == null) sfx('hurt'); else sfx('hit', f.x, f.y, { bone: f.bone, big: f.big }); break;
+      case 'hit': if (f.c == null) sfx('hurt'); else { sfx('hit', f.x, f.y, { bone: f.bone, big: f.big }); if (f.crit) sfx('crit', f.x, f.y); } break;
       case 'boom': sfx('boom', f.x, f.y, { v: Math.min(1, f.r / 70) }); break;
       case 'ring': if ((f.w || 0) >= 4) sfx(f.c === '#8de0ff' ? 'frost' : f.c === '#80ff40' ? 'poison' : 'nova', f.x, f.y); else if (f.maxR > 60) sfx('whoosh', f.x, f.y, { v: 0.5 }); break;
       case 'bolt': sfx('bolt', f.pts[0][0], f.pts[0][1]); break;

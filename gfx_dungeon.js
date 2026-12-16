@@ -207,7 +207,7 @@ function dunDecorate(m) {
   prepareMap = function () {
     const before = R.mapRef; basePM();
     if (R.mapRef === before || !G.map || G.map.kind === 'town' || !G.zone || G.zone.zi < 0) return;
-    try { const Z = ACTS[G.zone.act].zones[G.zone.zi]; R.arena = Z.boss ? dunArena(G.map, Z.boss) : null; dunDecorate(G.map); } catch (e) { console.error(e); R.arena = null; }
+    try { const Z = zoneDef(G.zone.act, G.zone.zi); R.arena = Z.boss ? dunArena(G.map, Z.boss) : null; dunDecorate(G.map); } catch (e) { console.error(e); R.arena = null; }
   };
   // 法阵（地面层，动画）
   const baseDG = drawGround;

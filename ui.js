@@ -18,6 +18,7 @@ function mouseW() { return unIso(mouse.x, mouse.y); }
 let lastT = performance.now();
 function overlayOpen() { for (const id of ['guide', 'keys', 'help']) { const e = $(id); if (e && e.classList.contains('show')) return true; } return false; }
 function loop(now) {
+  if (OPTS.fps === 30 && now - lastT < 28) { requestAnimationFrame(loop); return; } // 省电模式：约 30 帧
   const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
   if (G && G.map && !G.paused && !overlayOpen()) { let sdt = dt; if (G.hitStop > 0) { G.hitStop -= dt; sdt = dt * 0.08; } try { update(sdt); } catch (e) { console.error(e); } }
   try { render(); } catch (e) { console.error(e); }
@@ -47,9 +48,10 @@ const GOLD_MAG_R = 80, GOLD_FLY_T = 0.34;
 function magnetGold(dt) {
   const p = G.p; if (!p || p.dead) return;
   for (const gi of G.items) {
-    if (!(gi.gold || gi.pot) || gi.dead) continue;
+    if (gi.dead || !(gi.gold || gi.pot || (gi.it && (gi.mag || autoLootOK(gi))))) continue;
     if (!gi.mag) {
       if (gi.pot && p.pots[gi.pot] >= 20) continue; // 药水已满就留在地上
+      if (gi.it && invFree() < 0) continue;
       if (gi.born == null || R.t - gi.born < 0.42) continue; // 等掉落动画落地
       if (Math.hypot(gi.x - p.x, gi.y - p.y) > GOLD_MAG_R + p.r) continue;
       gi.mag = { t: 0, sx: gi.x, sy: gi.y };
@@ -59,6 +61,7 @@ function magnetGold(dt) {
     gi.x = M.sx + (p.x - M.sx) * e; gi.y = M.sy + (p.y - M.sy) * e; M.h = Math.sin(k * Math.PI) * 20 + k * 14; // 弹起的高度，最后落在玩家腰间
     if (k >= 1) {
       if (gi.pot && p.pots[gi.pot] >= 20) { gi.mag = null; continue; }
+      if (gi.it && invFree() < 0) { gi.mag = null; gi.noAuto = 1; continue; }
       pickup(gi);
       G.fx.push({ type: 'ring', x: p.x, y: p.y, r: 4, maxR: 18, t: 0.25, life: 0.25, c: '#ffd860', w: 2 });
       G.fx.push({ type: 'spark', x: p.x, y: p.y, t: 0.2, life: 0.2, c: '#ffe070' });
@@ -329,7 +332,7 @@ function updateHover() {
   const w = mouseW();
   if (!G.hoverLabel) for (const gi of G.items) if (!gi.mag && Math.hypot(gi.x - w.x, gi.y - w.y) < 16) { G.hoverLabel = gi; break; }
   G.hoverObj = null;
-  for (const o of G.objs) { const [sx, sy] = iso(o.x, o.y); const up = (o.type === 'npc' ? 56 : o.type === 'tp' || o.type === 'bossportal' ? 60 : o.type === 'exit' || o.type === 'back' ? 42 : 30) * R.z; if (Math.abs(mouse.x - sx) < (o.r + 12) * R.z && mouse.y > sy - up && mouse.y < sy + 14 * R.z) { G.hoverObj = o; break; } }
+  for (const o of G.objs) { const [sx, sy] = iso(o.x, o.y); const up = (o.type === 'npc' ? 56 : o.type === 'tp' || o.type === 'bossportal' || o.type === 'abyssnext' ? 60 : o.type === 'exit' || o.type === 'back' ? 42 : 30) * R.z; if (Math.abs(mouse.x - sx) < (o.r + 12) * R.z && mouse.y > sy - up && mouse.y < sy + 14 * R.z) { G.hoverObj = o; break; } }
   if (G.hoverLabel) G.hoverMob = null;
 }
 function handleHeld(dt) {
@@ -408,6 +411,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyC') toggleLeft('char');
   if (e.code === 'KeyK') toggleLeft('skills');
   if (e.code === 'KeyJ') toggleLeft('quests');
+  if (e.code === 'KeyY') toggleLeft('ach');
   if (e.code === 'KeyT') townPortal();
   if (e.code === 'KeyO') toggleLeft('merc');
   if (e.code === 'KeyQ') drinkPot('hp');
@@ -582,9 +586,9 @@ function drawLabels() {
   }
   for (const o of G.objs) {
     const [sx, sy] = iso(o.x, o.y); if (sx < -100 || sy < -80 || sx > VW + 100 || sy > VH + 60) continue;
-    const always = o.type === 'npc' || o.type === 'tp' || o.type === 'bossportal';
+    const always = o.type === 'npc' || o.type === 'tp' || o.type === 'bossportal' || o.type === 'abyssnext';
     if (!always && G.hoverObj !== o) continue;
-    const txt = o.n; const w = ctx.measureText(txt).width + 14; const y = sy - (o.type === 'npc' ? 66 : o.type === 'tp' || o.type === 'bossportal' ? 70 : o.type === 'exit' || o.type === 'back' ? 52 : 40) * R.z;
+    const txt = o.n; const w = ctx.measureText(txt).width + 14; const y = sy - (o.type === 'npc' ? 66 : o.type === 'tp' || o.type === 'bossportal' || o.type === 'abyssnext' ? 70 : o.type === 'exit' || o.type === 'back' ? 52 : 40) * R.z;
     ctx.fillStyle = 'rgba(6,4,2,.75)'; ctx.fillRect(sx - w / 2, y - 9, w, 18);
     ctx.textAlign = 'center'; ctx.fillStyle = o.type === 'npc' ? '#f0e0b0' : o.type === 'quest' ? '#ffd700' : o.used ? '#888' : '#e8e8e8';
     ctx.fillText(txt, sx, y);
@@ -632,7 +636,7 @@ function renderPanels() {
   else {
     L.classList.remove('hidden');
     const k = G.ui.left.kind;
-    L.innerHTML = ({ char: charHTML, skills: skillsHTML, quests: questsHTML, quest: questNpcHTML, shop: shopHTML, smith: smithHTML, gamble: gambleHTML, stash: stashHTML, wp: wpHTML, merc: mercHTML }[k] || (() => ''))();
+    L.innerHTML = ({ char: charHTML, skills: skillsHTML, quests: questsHTML, quest: questNpcHTML, shop: shopHTML, smith: smithHTML, gamble: gambleHTML, stash: stashHTML, wp: wpHTML, merc: mercHTML, ach: typeof achHTML === 'function' ? achHTML : null }[k] || (() => ''))();
   }
   if (!G || !G.ui.inv) { I.classList.add('hidden'); I.innerHTML = ''; } else { I.classList.remove('hidden'); I.innerHTML = invHTML(); }
   hideTip();
@@ -666,7 +670,7 @@ function invHTML() {
   for (let i = 0; i < 40; i++) h += cellHTML(p.inv[i], 'inv:' + i);
   h += `</div><div class="goldv">金币：<b>${p.gold}</b><button class="btn sm" data-act="sortinv">整理</button></div>`;
   const L = G.ui.left && G.ui.left.kind;
-  const hint = L === 'shop' ? '右键：出售物品' : L === 'stash' ? '右键：存入储物箱' : L === 'smith' ? (G.smithMode === 'socket' ? '右键：为装备打孔' : '右键：拆除宝石') : '右键：装备 / 选取宝石';
+  const hint = L === 'shop' ? '右键：出售物品' : L === 'stash' ? '右键：存入储物箱' : L === 'smith' ? ({ socket: '右键：为装备打孔', unsocket: '右键：拆除宝石', reroll: '右键：选择要洗练的装备' }[G.smithMode]) : '右键：装备 / 选取宝石';
   h += window.TOUCH ? '<div class="hint">点物品查看详情和操作 · 再点一次执行默认操作</div>' : `<div class="hint">左键：装备 / 卸下 / 镶嵌宝石 · ${hint} · L：锁定</div>`;
   return h;
 }
@@ -737,7 +741,7 @@ function compareHTML(it, cur, mode) {
   const keys = [...new Set([...Object.keys(A), ...Object.keys(B)])].sort((a, b) => top(a) - top(b));
   for (const k of keys) { const v = (A[k] || 0) - (B[k] || 0); if (Math.abs(v) > 0.001) row(deltaTxt(k, v), v); }
   const lines = Object.keys(A).length + Object.keys(B).length + rows.length;
-  const diff = rows.length ? `<div class="dgrid">${rows.join('')}</div>` : '<div class="dim">属性完全相同</div>';
+  const diff = (typeof cmpVerdict === 'function' ? cmpVerdict(it) : '') + (rows.length ? `<div class="dgrid">${rows.join('')}</div>` : '<div class="dim">属性完全相同</div>');
   return `<div class="tipcmp${lines > 22 ? ' dense' : ''}"><div class="tipcols"><div class="tipcol"><div class="tiph new">新物品</div>${itemTipHTML(it, mode)}</div><div class="tipcol cur"><div class="tiph">当前装备</div>${itemTipHTML(cur, 'eq')}</div></div><div class="tipdiff"><div class="tiph">换上后的变化</div>${diff}</div></div>`;
 }
 function getLoc(loc) {
@@ -793,7 +797,7 @@ function dangerMsg(loc, right) {
   if (it.kind !== 'eq') return null;
   const precious = it.rarity === 'unique' || it.rarity === 'set' || it.rarity === 'runeword' || it.gems.length > 0 || (it.rarity === 'normal' && it.sockets > 0);
   if (a === 'inv' && L === 'shop' && precious) return '再次出售以确认：' + it.name;
-  if ((a === 'inv' || a === 'eq') && L === 'smith' && G.smithMode !== 'socket' && it.gems.length) return (it.rarity === 'runeword' ? '再次操作确认拆解符文之语（符文会损毁）：' : '再次操作确认拆除宝石（宝石会损毁）：') + it.name;
+  if ((a === 'inv' || a === 'eq') && L === 'smith' && G.smithMode === 'unsocket' && it.gems.length) return (it.rarity === 'runeword' ? '再次操作确认拆解符文之语（符文会损毁）：' : '再次操作确认拆除宝石（宝石会损毁）：') + it.name;
   return null;
 }
 function armOK(loc, right) {
@@ -871,6 +875,10 @@ function ensureShop() {
 }
 function smithAct(it) {
   const p = G.p; if (it.kind !== 'eq') return;
+  if (G.smithMode === 'reroll') {
+    if (!rrLines(it).length) { addMsg(it.rarity === 'runeword' ? '符文之语无法洗练' : '这件物品没有可以洗练的属性（普通装备没有词缀）', '#f66'); return; }
+    G.rrUid = it.uid; renderPanels(); return;
+  }
   if (G.smithMode === 'socket') {
     const max = FAMILIES[it.fam].sock || 0;
     if (!max || it.rarity === 'unique' || it.rarity === 'set' || it.rarity === 'runeword') { addMsg('这件物品无法打孔', '#f66'); return; }
@@ -883,6 +891,66 @@ function smithAct(it) {
     p.gold -= 200; const wasRw = it.rarity === 'runeword'; breakRuneword(it); it.gems = []; finalize(it); addMsg(wasRw ? `符文之语已拆解，${it.name} 恢复为普通装备（符文已损毁）` : `已清空 ${it.name} 的插孔（宝石已损毁）`, '#ffd060');
   }
   recalc(); renderPanels();
+}
+// ----- 洗练：花金币重新随机装备上的一条属性 -----
+// 魔法 / 稀有：可“重洗数值”（同一属性重新随机数值）或“更换词缀”（换成另一条随机词缀）；暗金 / 套装：只能重洗数值
+function rrFind(uid) { const p = G.p; for (const it of [...p.inv, ...Object.values(p.eq)]) if (it && it.uid === uid) return it; return null; }
+function rrImp(it, k) { const F = FAMILIES[it.fam]; return F.imp && F.imp[k] ? Math.round(F.imp[k][0] + F.imp[k][1] * it.tier) : 0; }
+function rrTpl(it) {
+  if (it.rarity === 'unique') { const u = UNIQUES.find(u => u.n === it.name); return u && u.s; }
+  if (it.rarity === 'set') { const S = SETS[it.set]; const pc = S && S.pieces.find(pc => pc.n === it.name); return pc && pc.s; }
+  return null;
+}
+function rrAff(k) { return AFFIXES.find(a => a.s === (k.startsWith('sk_') ? 'clsSk' : k)); }
+function rrLines(it) {
+  if (!it || it.kind !== 'eq') return [];
+  if (it.rarity === 'magic' || it.rarity === 'rare') return Object.keys(it.stats).filter(k => !rrImp(it, k) && rrAff(k)).map(k => ({ k, aff: true }));
+  const T = rrTpl(it); if (!T) return [];
+  return Object.keys(T).filter(k => T[k][0] !== T[k][1] && k in it.stats).map(k => ({ k, aff: false }));
+}
+function rrCost(it, aff) { const base = (300 + it.ilvl * it.ilvl * 0.6) * (1 + 0.2 * (it.rr || 0)) * (it.rarity === 'unique' || it.rarity === 'set' ? 2 : 1); return Math.round(base * (aff ? 2 : 1) / 10) * 10; }
+function rerollStat(it, k, aff) {
+  const p = G.p, cost = rrCost(it, aff);
+  if (p.gold < cost) { addMsg(`需要 ${cost} 金币`, '#f66'); return; }
+  const old = STAT_TXT[k] ? STAT_TXT[k](it.stats[k]) : k;
+  let msg;
+  if (!aff) {
+    const T = rrTpl(it), A = rrAff(k);
+    if (T && T[k]) it.stats[k] = rrImp(it, k) + irnd(T[k][0], T[k][1]);
+    else if (k.startsWith('sk_')) it.stats[k] = it.ilvl >= 45 && Math.random() < 0.25 ? 2 : 1;
+    else if (A) it.stats[k] = rollAffixVal(A, it.ilvl);
+    else return;
+    msg = `${old} → ${STAT_TXT[k] ? STAT_TXT[k](it.stats[k]) : it.stats[k]}`;
+  } else {
+    const A = rrAff(k); if (!A) return;
+    const keep = { ...it.stats }; delete it.stats[k];
+    const pre = it.pre, suf = it.suf; let ok = false;
+    const kb = Object.keys(it.stats);
+    for (let i = 0; i < 8 && !ok; i++) { if (!addAffix(it, A.t)) break; const nk = Object.keys(it.stats).find(x => !kb.includes(x)); if (nk && nk !== k) ok = true; else if (nk) delete it.stats[nk]; }
+    if (!ok) { it.stats = keep; it.pre = pre; it.suf = suf; addMsg('没有其他可用的词缀', '#f66'); return; }
+    if (it.rarity === 'magic') it.name = (it.pre || '') + it.base + (it.suf ? '·' + it.suf : '');
+    else { it.pre = pre; it.suf = suf; }
+    const nk = Object.keys(it.stats).find(x => !(x in keep));
+    it.req.lvl = Math.max(it.req.lvl, it.alv || 1);
+    msg = `${old} → ${STAT_TXT[nk] ? STAT_TXT[nk](it.stats[nk]) : nk}`;
+  }
+  p.gold -= cost; it.rr = (it.rr || 0) + 1; finalize(it); recalc();
+  if (typeof tally === 'function') tally('rerolls', 1);
+  addMsg(`洗练成功（${cost} 金币）：${msg}`, '#ffd060');
+  if (typeof sfx === 'function') sfx('levelup');
+  renderPanels();
+}
+function rrHTML() {
+  const it = G.rrUid && rrFind(G.rrUid);
+  if (!it) return `<div class="dim">${window.TOUCH ? '点物品栏或身上的装备，选“洗练”' : '右键点击物品栏或身上的装备'}，选择要洗练的装备。魔法、稀有装备可以重洗数值或更换词缀；暗金、套装装备可以重洗数值。每洗练一次，这件装备下次的费用提高 20%。</div>`;
+  let h = `<div class="rrbox"><div class="tn" style="color:${RAR[it.rarity].c}">${esc(it.name)}</div><div class="dim">物品等级 ${it.ilvl} · 已洗练 ${it.rr || 0} 次</div>`;
+  const T = rrTpl(it);
+  for (const L of rrLines(it)) {
+    const k = L.k, txt = STAT_TXT[k] ? STAT_TXT[k](it.stats[k]) : k;
+    const A = rrAff(k), rng = T && T[k] ? `${T[k][0]}~${T[k][1]}` : '';
+    h += `<div class="rrrow"><span class="aff">${txt}</span>${rng ? `<span class="dim">（范围 ${rng}）</span>` : ''}<div class="rrbtns"><button class="btn sm" data-act="rrval" data-arg="${k}">重洗数值 ${rrCost(it, false)}金</button>${L.aff && A ? `<button class="btn sm" data-act="rraff" data-arg="${k}">更换词缀 ${rrCost(it, true)}金</button>` : ''}</div></div>`;
+  }
+  return h + '</div>';
 }
 function combineGems() {
   const p = G.p; let made = 0;
@@ -966,6 +1034,10 @@ function uiAction(act, arg, e) {
     case 'fillpot': { for (const k of ['hp', 'mp']) while (p.pots[k] < 20 && p.gold >= potPrice(k)) { p.gold -= potPrice(k); p.pots[k]++; } renderPanels(); break; }
     case 'sellnormal': { let g = 0, n = 0; p.inv.forEach((it, i) => { if (it && it.kind === 'eq' && !it.locked && (it.rarity === 'normal' || (arg === 'magic' && it.rarity === 'magic')) && !it.gems.length && !it.sockets) { g += sellPrice(it); p.inv[i] = null; n++; } }); p.gold += g; addMsg(`出售 ${n} 件物品，获得 ${g} 金币`, '#ffd700'); renderPanels(); break; }
     case 'smithmode': G.smithMode = arg; renderPanels(); break;
+    case 'rrval': case 'rraff': { const it = rrFind(G.rrUid); if (it) rerollStat(it, arg, act === 'rraff'); break; }
+    case 'abyss': { const d = +arg; if (!abyssOpen()) return; abyssEnter(d); break; }
+    case 'ach': openLeft('ach'); break;
+    case 'achtab': G.achTab = arg; renderPanels(); break;
     case 'combine': combineGems(); break;
     case 'mhire': if (hireMerc(arg)) renderPanels(); break;
     case 'mrevive': if (reviveMerc()) renderPanels(); break;
@@ -1020,6 +1092,8 @@ function charHTML() {
   <div><span style="color:#ffe94a">闪电</span><b class="${resC(d.res.light)}">${d.res.light}%</b></div>
   <div><span style="color:#80ff40">毒素</span><b class="${resC(d.res.poison)}">${d.res.poison}%</b></div></div>`;
   if (p.diff) h += `<div class="dim">（${DIFFS[p.diff]}难度抗性惩罚 ${[0, -40, -80][p.diff]}%）</div>`;
+  if (typeof statSummaryHTML === 'function') h += statSummaryHTML();
+  h += '<div class="row" style="margin-top:8px"><button class="btn" data-act="ach">成就与统计</button></div>';
   return h;
 }
 function skillInfo(sk, l) {
@@ -1151,8 +1225,8 @@ function smithHTML() {
   const npc = G.ui.left.npc;
   let h = head(npc ? npc.n : '铁匠');
   h += `<div class="say">“需要在装备上开个孔？或者处理一下那些宝石？交给我吧。”</div>`;
-  h += `<div class="row"><button class="btn ${G.smithMode === 'socket' ? 'gold' : ''}" data-act="smithmode" data-arg="socket">打孔模式</button><button class="btn ${G.smithMode === 'unsocket' ? 'gold' : ''}" data-act="smithmode" data-arg="unsocket">拆除宝石模式</button></div>`;
-  h += `<div class="dim">${G.smithMode === 'socket' ? (window.TOUCH ? '点装备选“打孔”' : '右键点击物品栏或身上的装备') + '，为其增加一个插孔。费用：300 + 物品等级×50 金币。暗金与套装物品无法打孔。' : (window.TOUCH ? '点装备选“拆除宝石”' : '右键点击装备') + '，清空所有插孔中的宝石（宝石会损毁）。费用：200 金币。'}</div>`;
+  h += `<div class="row"><button class="btn ${G.smithMode === 'socket' ? 'gold' : ''}" data-act="smithmode" data-arg="socket">打孔</button><button class="btn ${G.smithMode === 'unsocket' ? 'gold' : ''}" data-act="smithmode" data-arg="unsocket">拆除宝石</button><button class="btn ${G.smithMode === 'reroll' ? 'gold' : ''}" data-act="smithmode" data-arg="reroll">洗练</button></div>`;
+  if (G.smithMode === 'reroll') h += rrHTML(); else h += `<div class="dim">${G.smithMode === 'socket' ? (window.TOUCH ? '点装备选“打孔”' : '右键点击物品栏或身上的装备') + '，为其增加一个插孔。费用：300 + 物品等级×50 金币。暗金与套装物品无法打孔。' : (window.TOUCH ? '点装备选“拆除宝石”' : '右键点击装备') + '，清空所有插孔中的宝石（宝石会损毁）。费用：200 金币。'}</div>`;
   h += `<div class="sec">宝石合成</div><div class="dim">将物品栏中 3 颗同类、同级宝石合成为 1 颗更高级的宝石（碎裂 → 普通 → 完美）；3 枚同种符文合成为 1 枚高一阶的符文。</div><button class="btn" data-act="combine">合成宝石 / 符文</button>`;
   h += `<div class="sec">符文之语</div><div class="dim">将符文<b>按顺序</b>镶入<b>普通（白色）</b>、插孔数<b>恰好相等</b>的底材即可组成。拆除宝石会将其还原为普通装备（符文损毁）。</div><div class="dim">符文阶位：${RUNE_ORDER.map(k => `<span style="color:${RUNES[k].c}">${RUNES[k].n}</span>`).join(' → ')}</div>`;
   for (const W of RUNEWORDS) h += `<div class="rwl"><b style="color:${RAR.runeword.c}">${W.n}</b> <span class="dim">Lv${W.lvl} · ${W.r.length}孔 ${W.t.map(c => RW_CAT_N[c]).join('/')}</span><br>${W.r.map(k => `<span style="color:${RUNES[k].c}">${RUNES[k].n}</span>`).join(' + ')}　<span class="aff">${Object.entries(W.s).map(([k, v]) => rangeTxt(k, v)).join('，')}</span></div>`;
@@ -1188,6 +1262,15 @@ function wpHTML() {
     h += `</div>`;
   }
   h += `<div class="dim">到达新区域时会自动激活该区域的传送点。</div>`;
+  h += `<div class="sec" style="color:#c890ff">无尽深渊 · ${DIFFS[p.diff]}</div>`;
+  if (!abyssOpen()) h += `<div class="dim">在当前难度击败第五幕最终首领后开启。每层随机地图和词缀，越深越强、掉落越好。</div>`;
+  else {
+    const best = abyssBest();
+    h += `<div class="dim">每层随机地图与词缀（层数越深词缀越多），击败层尽头的<b>深渊守卫</b>开启下一层。每 5 层守卫必掉暗金或套装。当前难度最深纪录：<b style="color:#c890ff">第 ${best} 层</b></div><div class="wps">`;
+    h += `<button class="btn" data-act="abyss" data-arg="1">从第 1 层开始 <span>Lv${Math.min(99, 36 + p.diff * 30)}</span></button>`;
+    if (best > 0) h += `<button class="btn gold" data-act="abyss" data-arg="${best + 1}">从第 ${best + 1} 层继续</button>`;
+    h += '</div>';
+  }
   return h;
 }
 

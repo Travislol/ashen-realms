@@ -256,10 +256,10 @@ if (TCH.on) (function () {
       const l = it.kind === 'gem' ? '镶嵌' : it.kind === 'eq' ? '装备' : null, out = l ? [['l', l]] : [];
       if (L === 'shop' && !it.locked) out.push(['r', `出售（${sellPrice(it)} 金币）`]);
       else if (L === 'stash') out.push(['r', '存入储物箱']);
-      else if (L === 'smith' && it.kind === 'eq') out.push(['r', G.smithMode === 'socket' ? '打孔' : '拆除宝石']);
+      else if (L === 'smith' && it.kind === 'eq') out.push(['r', ({ socket: '打孔', unsocket: '拆除宝石', reroll: '洗练' }[G.smithMode])]);
       return out;
     }
-    if (a === 'eq') { const out = [['l', '卸下']]; if (L === 'smith') out.push(['r', G.smithMode === 'socket' ? '打孔' : '拆除宝石']); return out; }
+    if (a === 'eq') { const out = [['l', '卸下']]; if (L === 'smith') out.push(['r', ({ socket: '打孔', unsocket: '拆除宝石', reroll: '洗练' }[G.smithMode])]); return out; }
     if (a === 'merc') return [['l', '卸下']];
     if (a === 'stash') return [['l', '取出']];
     if (a === 'shop') return [['l', `购买（${buyPrice(it)} 金币）`]];

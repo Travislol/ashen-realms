@@ -51,8 +51,8 @@ function drawGround() {
       ctx.fillStyle = rg(ctx, o.x, o.y, 6, 30, ['#4a443c', '#3a352e', 'rgba(30,26,22,0.0)']); ctx.beginPath(); ctx.arc(o.x, o.y, 30, 0, 6.283); ctx.fill();
       ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(o.x, o.y, 22, 0, 6.283); ctx.stroke();
       ctx.globalCompositeOperation = 'lighter'; blot(ctx, o.x + 8, o.y + 8, 30, ex ? '#ffb850' : '#8fa8e0', 0.22 + Math.sin(R.t * 2) * 0.06); ctx.globalCompositeOperation = 'source-over';
-    } else if (o.type === 'tp' || o.type === 'bossportal') {
-      ctx.globalCompositeOperation = 'lighter'; blot(ctx, o.x, o.y, 40, o.type === 'tp' ? '#3070ff' : '#ff5010', 0.45); ctx.globalCompositeOperation = 'source-over';
+    } else if (o.type === 'tp' || o.type === 'bossportal' || o.type === 'abyssnext') {
+      ctx.globalCompositeOperation = 'lighter'; blot(ctx, o.x, o.y, 40, o.type === 'tp' ? '#3070ff' : o.type === 'abyssnext' ? '#9040ff' : '#ff5010', 0.45); ctx.globalCompositeOperation = 'source-over';
     }
   }
   // 地面物品
@@ -66,6 +66,11 @@ function drawGround() {
     } else if (gi.ox != null && !gi.landed) { gi.landed = true; if (gi.it && gi.it.rarity !== 'normal') G.fx.push({ type: 'ring', x: gi.x, y: gi.y, r: 4, maxR: 22, t: 0.3, life: 0.3, c: gi.it.kind === 'gem' ? gemDef(gi.it.gem).c : RAR[gi.it.rarity].c, w: 2 }); }
     const _gx = gi.x, _gy = gi.y; gi.x = rx; gi.y = ry;
     if (flying && gi.it) { ctx.save(); ctx.translate(gi.x, gi.y); ctx.rotate(age * 14); ctx.drawImage(itemIconC(gi.it), -9, -9, 18, 18); ctx.restore(); gi.x = _gx; gi.y = _gy; continue; }
+    if (gi.it && gi.mag) { // 自动拾取：物品旋转着飞向玩家
+      const h = gi.mag.h || 0; ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.beginPath(); ctx.ellipse(gi.x, gi.y, 5, 5, 0, 0, 6.283); ctx.fill();
+      ctx.save(); ctx.translate(gi.x - h, gi.y - h); ctx.rotate(R.t * 12); ctx.drawImage(itemIconC(gi.it), -10, -10, 20, 20); ctx.restore();
+      gi.x = _gx; gi.y = _gy; continue;
+    }
     if (gi.gold && gi.mag) {
       const h = gi.mag.h || 0, sp = Math.abs(Math.cos(R.t * 22 + gi.x)), cx = gi.x - h, cy = gi.y - h;
       ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.beginPath(); ctx.ellipse(gi.x, gi.y, 3.5, 3.5, 0, 0, 6.283); ctx.fill();
@@ -146,8 +151,8 @@ function drawObjUp(o) {
       ctx.fillStyle = ex ? '#4a3410' : '#30303a'; ctx.beginPath(); if (ex) { ctx.moveTo(-1.8, -H - W - 5.5); ctx.lineTo(1.8, -H - W - 5.5); ctx.lineTo(0, -H - W - 2); } else { ctx.moveTo(-1.8, -H - W - 2.5); ctx.lineTo(1.8, -H - W - 2.5); ctx.lineTo(0, -H - W - 6); } ctx.fill();
       break;
     }
-    case 'tp': case 'bossportal': {
-      ctx.globalCompositeOperation = 'lighter'; const c1 = o.type === 'tp' ? '90,150,255' : '255,110,40';
+    case 'tp': case 'bossportal': case 'abyssnext': {
+      ctx.globalCompositeOperation = 'lighter'; const c1 = o.type === 'tp' ? '90,150,255' : o.type === 'abyssnext' ? '180,100,255' : '255,110,40';
       ctx.fillStyle = rg(ctx, 0, -26, 2, 30, [`rgba(255,255,255,0.8)`, `rgba(${c1},0.6)`, `rgba(${c1},0)`]); ctx.beginPath(); ctx.ellipse(0, -26, 15, 28, 0, 0, 6.283); ctx.fill();
       for (let i = 0; i < 5; i++) { ctx.strokeStyle = `rgba(${c1},${0.8 - i * 0.12})`; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.ellipse(0, -26, 14 - i * 2.4, 27 - i * 4.5, 0, R.t * (2 + i) + i, R.t * (2 + i) + i + 4); ctx.stroke(); }
       if (Math.random() < 0.5) part({ x: o.x + (Math.random() - 0.5) * 16, y: o.y + (Math.random() - 0.5) * 16, z: 10 + Math.random() * 40, vz: 20, t: 0.8, s: 2, c: `rgb(${c1})`, drag: 1 });
@@ -249,6 +254,7 @@ function collectLights() {
     if (o.type === 'tp') L.push({ x: o.x, y: o.y, r: 200, i: 0.9, c: '90,150,255' });
     if (o.type === 'exit' || o.type === 'back') L.push({ x: o.x, y: o.y, r: 120, i: 0.55, c: o.type === 'exit' ? '255,190,90' : '150,175,225' });
     if (o.type === 'bossportal') L.push({ x: o.x, y: o.y, r: 220, i: 0.9, c: '255,110,40' });
+    if (o.type === 'abyssnext') L.push({ x: o.x, y: o.y, r: 220, i: 0.9, c: '170,90,255' });
     if (o.type === 'shrine' && !o.used) L.push({ x: o.x, y: o.y, r: 130, i: 0.7, c: '120,180,255' });
     if (o.type === 'quest' && !o.used) L.push({ x: o.x, y: o.y, r: 140, i: 0.7, c: '255,210,90' });
   }

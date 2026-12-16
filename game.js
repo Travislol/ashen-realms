@@ -319,7 +319,7 @@ function rollHit(ar, def, al, dl) { return Math.random() < clamp(0.5 + ((ar - de
 // ================= 存档 =================
 const SAVE_KEY = 'ashen_realms_saves';
 function loadSaves() { try { return JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch (e) { return {}; } }
-const PERSIST = ['name', 'cls', 'lvl', 'xp', 'stats', 'statPts', 'skillPts', 'skills', 'rskill', 'eq', 'inv', 'stash', 'gold', 'pots', 'diff', 'maxDiff', 'prog', 'bonus', 'seed', 'lastAct', 'bar', 'skillVer', 'respecs', 'merc'];
+const PERSIST = ['name', 'cls', 'lvl', 'xp', 'stats', 'statPts', 'skillPts', 'skills', 'rskill', 'eq', 'inv', 'stash', 'gold', 'pots', 'diff', 'maxDiff', 'prog', 'bonus', 'seed', 'lastAct', 'bar', 'skillVer', 'respecs', 'merc', 'abyss', 'tally', 'ach'];
 function saveGame() {
   if (!G || !G.p) return;
   const o = {}; for (const k of PERSIST) o[k] = G.p[k];
@@ -437,19 +437,21 @@ function genTown(act) {
   return m;
 }
 function getMap(act, zi) {
-  const key = G.p.diff + ':' + act + ':' + zi;
+  const ab = zi === ABYSS_ZI && G.abyss;
+  const key = ab ? 'abyss:' + G.abyss.run + ':' + G.abyss.depth : G.p.diff + ':' + act + ':' + zi;
   if (G.mapCache[key]) return G.mapCache[key];
+  if (ab) for (const k in G.mapCache) if (k.startsWith('abyss:')) delete G.mapCache[k]; // 深渊每层都是新地图，旧层不再保留
   let m;
   if (zi < 0) m = genTown(act);
   else {
-    const Z = ACTS[act].zones[zi];
-    const rng = mulberry32((G.p.seed + G.p.diff * 977 + act * 131 + zi * 17) >>> 0);
+    const Z = zoneDef(act, zi);
+    const rng = mulberry32(ab ? (G.abyss.run * 7 + G.abyss.depth * 7919) >>> 0 : (G.p.seed + G.p.diff * 977 + act * 131 + zi * 17) >>> 0);
     m = finishMap(Z.type === 'cave' ? genCave(rng) : genDungeon(rng));
   }
   m.explored = new Uint8Array(m.w * m.h);
   m.mm = document.createElement('canvas'); m.mm.width = m.w; m.mm.height = m.h;
   m.mmctx = m.mm.getContext('2d');
-  m.pal = Object.assign({}, ACTS[act].pal, zi >= 0 ? ACTS[act].zones[zi].pal || {} : {});
+  m.pal = Object.assign({}, ACTS[act].pal, zi >= 0 ? zoneDef(act, zi).pal || {} : {});
   G.mapCache[key] = m;
   return m;
 }
@@ -573,8 +575,56 @@ function flowDir(e) {
 }
 
 // ================= 区域加载 =================
-function zoneLvl(act, zi) { if (zi < 0) return 1; return Math.min(99, ACTS[act].zones[zi].lvl + G.p.diff * 30); }
-function zoneName(act, zi) { return zi < 0 ? ACTS[act].town : ACTS[act].zones[zi].n; }
+function zoneLvl(act, zi) { if (zi < 0) return 1; if (zi === ABYSS_ZI) return G.abyss ? Math.min(99, 36 + G.p.diff * 30 + G.abyss.depth - 1) : 99; return Math.min(99, ACTS[act].zones[zi].lvl + G.p.diff * 30); }
+function zoneName(act, zi) { return zi < 0 ? ACTS[act].town : zi === ABYSS_ZI ? (G.abyss ? G.abyss.Z.n : '无尽深渊') : ACTS[act].zones[zi].n; }
+// ================= 无尽深渊（击败最终首领后在传送点开启） =================
+// 每层随机地图与词缀，越深怪物越强、掉落越好；击败深渊守卫开启下一层，记录每个难度的最深层数
+const ABYSS_ZI = 9;
+const ABYSS_MODS = [
+  { k: 'hp', n: '怪物生命 +60%' }, { k: 'dmg', n: '怪物伤害 +35%' }, { k: 'fast', n: '怪物移动加快 30%' },
+  { k: 'elite', n: '精英怪群大量出现' }, { k: 'res', n: '怪物抗性提高' }, { k: 'boom', n: '怪物死亡时爆炸' },
+];
+function zoneDef(act, zi) { return zi === ABYSS_ZI ? (G.abyss && G.abyss.Z) : ACTS[act].zones[zi]; }
+function inAbyss() { return !!(G && G.abyss && G.zone && G.zone.zi === ABYSS_ZI); }
+function abyssOpen() { return (G.p.prog[G.p.diff].q.a5q2 || 0) >= 2; }
+function abyssBest() { const a = G.p.abyss; return (a && a[G.p.diff]) || 0; }
+function abyssEnter(depth) {
+  const p = G.p; depth = Math.max(1, depth | 0);
+  const act = irnd(0, 4), A = ACTS[act], src = pick(A.zones);
+  const nm = Math.min(3, 1 + Math.floor((depth - 1) / 4)), mods = [];
+  while (mods.length < nm) { const k = pick(ABYSS_MODS).k; if (!mods.includes(k)) mods.push(k); }
+  const over = Math.max(0, 36 + p.diff * 30 + depth - 1 - 99); // 超过 99 级后改为按倍率继续变强
+  G.abyss = {
+    depth, run: Math.floor(Math.random() * 1e9), mods, cleared: false,
+    hpM: (1 + 0.035 * (depth - 1)) * (1 + over * 0.03) * (mods.includes('hp') ? 1.6 : 1),
+    dmgM: (1 + 0.02 * (depth - 1)) * (1 + over * 0.01) * (mods.includes('dmg') ? 1.35 : 1),
+    lootM: 1 + 0.15 * nm + Math.min(1, depth * 0.02), xpM: 1 + 0.2 * nm + Math.min(1.5, depth * 0.03),
+    Z: { n: '无尽深渊 · 第 ' + depth + ' 层', type: depth % 2 ? 'cave' : 'dungeon', pal: src.pal, abyss: true },
+  };
+  G.portal = null;
+  loadZone(act, ABYSS_ZI, 'start');
+}
+function abyssMob(m) {
+  const A = G.abyss;
+  m.hp = m.maxhp = Math.round(m.hp * A.hpM); m.dmg = m.dmg.map(v => v * A.dmgM); m.xp = Math.round(m.xp * A.xpM);
+  if (A.mods.includes('fast')) m.spd *= 1.3;
+  if (A.mods.includes('res')) { for (const k of ['fire', 'cold', 'light', 'poison']) m.res[k] = Math.min(95, (m.res[k] || 0) + 20); m.res.phys = Math.min(50, (m.res.phys || 0) + 15); }
+  if (A.mods.includes('boom')) m.boom = 1;
+}
+function abyssCleared(m) {
+  const A = G.abyss, p = G.p; A.cleared = true;
+  if (!p.abyss) p.abyss = [0, 0, 0];
+  const rec = A.depth > (p.abyss[p.diff] || 0); if (rec) p.abyss[p.diff] = A.depth;
+  banner('第 ' + A.depth + ' 层 已净化', rec ? '新纪录！传送门已开启' : '传送门已开启，可以前往下一层');
+  addMsg('深渊第 ' + A.depth + ' 层已净化' + (rec ? '（新纪录）' : '') + '。走进传送门前往第 ' + (A.depth + 1) + ' 层，或开传送门回城。', '#c080ff');
+  const lvl = zoneLvl(G.zone.act, ABYSS_ZI);
+  dropAt(m, createRune(lvl, null, 0.85));
+  if (A.depth % 5 === 0) dropAt(m, lootItem(lvl, Math.random() < 0.5 ? 'unique' : 'set', 0.6));
+  const [bx, by] = portalSpot(m.x, m.y);
+  addObj({ type: 'abyssnext', n: '深入第 ' + (A.depth + 1) + ' 层', x: bx, y: by, r: 22 });
+  G.fx.push({ type: 'ring', x: m.x, y: m.y, r: 10, maxR: 260, t: 1.1, life: 1.1, c: '#b060ff', w: 7 });
+  saveGame();
+}
 // 首领传送门的位置：离首领倒下处（掉落物堆）150~240 远、站得下、走得到，并尽量远离地上的物品，避免捡装备时误点进传送门
 function portalSpot(cx, cy) {
   let best = null, bs = -1e9;
@@ -590,6 +640,8 @@ function portalSpot(cx, cy) {
 function addObj(o) { o.r = o.r || 14; G.objs.push(o); return o; }
 function loadZone(act, zi, arrive) {
   const p = G.p;
+  if (zi === ABYSS_ZI && !G.abyss) { G.portal = null; act = Math.max(0, Math.min(act, 4)); zi = -1; arrive = 'start'; } // 深渊已失效（例如经传送门返回时）
+  if (zi >= 0 && zi !== ABYSS_ZI) G.abyss = null;
   G.zone = { act, zi };
   const m = getMap(act, zi); G.map = m;
   G.mobs = []; G.projs = []; G.items = []; G.corpses = []; G.grounds = []; G.delayed = []; G.traps = []; G.objs = []; G.fx = []; G.texts = [];
@@ -607,18 +659,18 @@ function loadZone(act, zi, arrive) {
     addObj({ type: 'stash', n: '储物箱', x: cx - 40, y: cy + 90, r: 16 });
     addObj({ type: 'wp', n: '传送点', x: cx + 60, y: cy - 30, r: 22 });
     addObj({ type: 'exit', n: '前往 ' + A.zones[0].n, x: tcx(m.exit.tx), y: tcx(m.exit.ty), r: 22 });
-    if (G.portal && G.portal.act === act) addObj({ type: 'tp', n: '城镇传送门 → ' + zoneName(G.portal.act, G.portal.zi), x: cx + 20, y: cy + 30, r: 18 });
+    if (G.portal && G.portal.act === act && (G.portal.zi !== ABYSS_ZI || G.abyss)) addObj({ type: 'tp', n: '城镇传送门 → ' + zoneName(G.portal.act, G.portal.zi), x: cx + 20, y: cy + 30, r: 18 });
     pr.wps[act + ':-1'] = 1;
   } else {
     G.shopStale = true;
-    const Z = A.zones[zi]; const lvl = zoneLvl(act, zi);
+    const Z = zoneDef(act, zi); const lvl = zoneLvl(act, zi), abyss = zi === ABYSS_ZI;
     const st = m.start;
     let [bx, by] = nearFloor(st.tx, st.ty, 0, 4);
-    addObj({ type: 'back', n: zi === 0 ? '返回 ' + A.town : '返回 ' + A.zones[zi - 1].n, x: tcx(bx), y: tcx(by), r: 20 });
+    addObj({ type: 'back', n: zi === 0 || abyss ? '返回 ' + A.town : '返回 ' + A.zones[zi - 1].n, x: tcx(bx), y: tcx(by), r: 20 });
     let [wx, wy] = nearFloor(st.tx, st.ty, 3, 8);
     addObj({ type: 'wp', n: '传送点', x: tcx(wx), y: tcx(wy), r: 22 });
     const ex = tcx(m.exit.tx), ey = tcx(m.exit.ty);
-    if (!Z.boss) addObj({ type: 'exit', n: '前往 ' + A.zones[zi + 1].n, x: ex, y: ey, r: 20 });
+    if (!Z.boss && !abyss) addObj({ type: 'exit', n: '前往 ' + A.zones[zi + 1].n, x: ex, y: ey, r: 20 });
     // 箱子与神殿
     const floors = [];
     for (let i = 0; i < m.w * m.h; i++) if (m.distA[i] > 12) floors.push(i);
@@ -643,12 +695,14 @@ function loadZone(act, zi, arrive) {
     const packs = Math.floor(floors.length / 85);
     // 精英怪群：每个区域每个难度首次进入时定下精英列表，清掉一群就永久移除一群
     const ezk = act + ':' + zi; pr.ez = pr.ez || {};
-    let eRoll = []; for (let i = 0; i < packs; i++) { const r = Math.random(); eRoll.push(r < 0.06 ? 2 : r < 0.15 ? 1 : 0); }
-    if (pr.ez[ezk]) { const free = eRoll.map((_, i) => i); eRoll = eRoll.map(() => 0); for (const t of pr.ez[ezk]) { if (!free.length) break; eRoll[free.splice(irnd(0, free.length - 1), 1)[0]] = t; } }
+    const eMul = abyss ? (G.abyss.mods.includes('elite') ? 4 : 2) : 1;
+    let eRoll = []; for (let i = 0; i < packs; i++) { const r = Math.random(); eRoll.push(r < 0.06 * eMul ? 2 : r < 0.15 * eMul ? 1 : 0); }
+    if (abyss) {}
+    else if (pr.ez[ezk]) { const free = eRoll.map((_, i) => i); eRoll = eRoll.map(() => 0); for (const t of pr.ez[ezk]) { if (!free.length) break; eRoll[free.splice(irnd(0, free.length - 1), 1)[0]] = t; } }
     else pr.ez[ezk] = eRoll.filter(e => e);
     for (let i = 0; i < packs; i++) {
       const idx = pick(floors); const tx = idx % m.w, ty = (idx / m.w) | 0;
-      const kind = pick(A.mobs); const M = MONSTERS[kind];
+      const kind = pick(abyss && Math.random() < 0.3 ? pick(ACTS).mobs : A.mobs); const M = MONSTERS[kind];
       const elite = eRoll[i], pid = elite ? (G.packSeq = (G.packSeq || 0) + 1) : 0;
       const n = elite === 2 ? irnd(2, 4) : irnd(M.group[0], M.group[1]);
       let leader = null;
@@ -673,8 +727,15 @@ function loadZone(act, zi, arrive) {
       b.home = { x: ex, y: ey };
       if ((pr.q[Q.id] || 0) >= 2) { const [bx, by] = portalSpot(ex, ey); addObj({ type: 'bossportal', n: act < 4 ? '前往 ' + ACTS[act + 1].n : '返回 ' + A.town, x: bx, y: by, r: 22 }); }
     }
+    if (abyss) {
+      if (G.abyss.cleared) { const [bx, by] = portalSpot(ex, ey); addObj({ type: 'abyssnext', n: `深入第 ${G.abyss.depth + 1} 层`, x: bx, y: by, r: 22 }); }
+      else {
+        const g = spawnMob(pick(A.mobs), ex, ey, lvl + 2, 2); g.abyssG = 1; g.n = '深渊守卫 · ' + g.n; g.hp = g.maxhp = Math.round(g.hp * 2.5); g.xp *= 3;
+        for (let j = 0; j < 5; j++) { const mm = spawnMob(MONSTERS[g.kind].minion || g.kind, ex + rnd(-40, 40), ey + rnd(-40, 40), lvl + 1, 0); mm.minionOf = g.id; }
+      }
+    }
     if (G.portal && G.portal.act === act && G.portal.zi === zi) addObj({ type: 'tp', n: '城镇传送门 → ' + A.town, x: G.portal.x, y: G.portal.y, r: 18 });
-    pr.wps[act + ':' + zi] = 1;
+    if (!abyss) pr.wps[act + ':' + zi] = 1;
   }
   // 放置玩家
   let px, py;
@@ -686,12 +747,12 @@ function loadZone(act, zi, arrive) {
   // 召唤物跟随
   for (const a of G.allies) { a.x = px + rnd(-30, 30); a.y = py + rnd(-30, 30); if (blocked(a.x, a.y, a.r * 0.8)) { a.x = px; a.y = py; } a.tg = null; }
   p.lastAct = act;
-  banner(zi < 0 ? `${A.n} · ${A.town}` : `${Z_name(act, zi)}`, zi < 0 ? A.title : `怪物等级 ${zoneLvl(act, zi)}`);
+  banner(zi < 0 ? `${A.n} · ${A.town}` : `${Z_name(act, zi)}`, zi < 0 ? A.title : zi === ABYSS_ZI ? G.abyss.mods.map(k => ABYSS_MODS.find(o => o.k === k).n).join(' · ') : `怪物等级 ${zoneLvl(act, zi)}`);
   if (typeof closeLeft === 'function') closeLeft();
   saveGame();
   refreshUI();
 }
-function Z_name(act, zi) { return ACTS[act].zones[zi].n; }
+function Z_name(act, zi) { return zoneName(act, zi); }
 
 // ================= 怪物 =================
 function genUniqName() { return pick(UNQ_A) + pick(UNQ_B) + pick(UNQ_C); }
@@ -733,6 +794,7 @@ function spawnMob(kind, x, y, lvl, elite, opts = {}) {
   if (elite === 3) { m.mods = []; }
   const xpm = elite === 1 ? 3 : elite === 2 ? (opts.named ? 15 : 5) : elite === 3 ? 40 : 1;
   m.xp = Math.round(10 * Math.pow(lvl, 1.25) * xpm * (M.ai === 'boss' ? 1 : 0.7 + 0.3 * Math.min(M.hp, 3)));
+  if (inAbyss()) abyssMob(m);
   G.mobs.push(m);
   return m;
 }
@@ -1089,7 +1151,8 @@ function killMob(m, noCorpse) {
   gainXp(m.xp * xpScale(m.lvl));
   if (!noCorpse && tryRaise(m)) noCorpse = true;
   if (!noCorpse) G.corpses.push({ x: m.x, y: m.y, r: m.r, c: m.c, maxhp: m.maxhp, t: 60, shape: m.shape, face: m.face, kind: m.kind, elite: m.elite, elem: m.hitE || 'phys', ka: m.hitA ?? (m.face || 0) + Math.PI, big: !!m.hitBig });
-  if (m.mods.includes('fire')) G.delayed.push({ t: 0.4, x: m.x, y: m.y, r: 70, side: 'm', dmg: { fire: m.dmg[1] }, kind: 'nova', c: '#ff7020' });
+  if (m.mods.includes('fire') || m.boom) G.delayed.push({ t: 0.4, x: m.x, y: m.y, r: 70, side: 'm', dmg: { fire: m.dmg[1] * (m.mods.includes('fire') ? 1 : 0.6) }, kind: 'nova', c: '#ff7020' });
+  if (m.abyssG && inAbyss() && !G.abyss.cleared) abyssCleared(m);
   if (!m.noLoot) dropLoot(m);
   const SM = MONSTERS[m.kind];
   if (SM && SM.split) for (let i = 0; i < SM.split[1]; i++) {
@@ -1117,8 +1180,9 @@ function killMob(m, noCorpse) {
 }
 function dropLoot(m) {
   const p = G.p;
-  const mul = m.elite === 3 ? 6 : m.elite === 2 ? 3 : m.elite === 1 ? 2 : 1;
-  let n = m.elite === 3 ? 7 : m.elite === 2 ? irnd(2, 3) : m.elite === 1 ? irnd(1, 2) : Math.random() < 0.13 ? 1 : 0;
+  const am = inAbyss() ? G.abyss.lootM : 1;
+  const mul = (m.elite === 3 ? 6 : m.elite === 2 ? 3 : m.elite === 1 ? 2 : 1) * am;
+  let n = m.elite === 3 ? 7 : m.elite === 2 ? irnd(2, 3) : m.elite === 1 ? irnd(1, 2) : Math.random() < 0.13 * am ? 1 : 0;
   if (m.elite === 3 && G.p.diff > 0) n += 2;
   for (let i = 0; i < n; i++) {
     const r = Math.random();
@@ -1557,7 +1621,8 @@ function interact(o) {
       break;
     }
     case 'exit': loadZone(G.zone.act, G.zone.zi + 1, 'start'); break;
-    case 'back': if (G.zone.zi === 0) loadZone(G.zone.act, -1, 'exit'); else loadZone(G.zone.act, G.zone.zi - 1, 'exit'); break;
+    case 'abyssnext': if (inAbyss()) abyssEnter(G.abyss.depth + 1); break;
+    case 'back': if (G.zone.zi === 0 || G.zone.zi === ABYSS_ZI) loadZone(G.zone.act, -1, 'exit'); else loadZone(G.zone.act, G.zone.zi - 1, 'exit'); break;
     case 'tp':
       if (G.zone.zi < 0) { const P = G.portal; loadZone(P.act, P.zi, 'tp'); G.portal = null; }
       else { G.portal = null; loadZone(G.zone.act, -1, 'start'); }

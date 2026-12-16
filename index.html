@@ -221,6 +221,9 @@ html.phone .equip{grid-template-columns:repeat(5,1fr);grid-template-areas:"helm 
 .tipdiff{border-top:1px solid #4a3a22;padding-top:4px}.tipdiff .tiph{border:0}
 .dgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px 18px;text-align:left}
 #tip .dup{color:#5ee05e}#tip .ddn{color:#ff6a5a}
+#tip .verdict{margin:2px 0 4px;font-size:13px}#tip .verdict b{font-size:14px;margin-right:2px}#tip .verdict .dim{color:#9a8a6a}
+.achs{display:flex;flex-direction:column;gap:5px;margin-top:6px}.ach{display:flex;gap:8px;align-items:center;padding:5px 7px;border:1px solid #3a2f20;background:rgba(0,0,0,.25);opacity:.72}.ach.on{opacity:1;border-color:#8a6a28;background:rgba(80,60,20,.25)}.ach .ai{font-size:20px;width:26px;text-align:center}.ach .at{display:flex;flex-direction:column;flex:1;min-width:0}.ach .at b{color:#e8d8a8}.ach.on .at b{color:#ffd860}.ach .at span{font-size:12px;color:#a89878}.ach .at em{font-style:normal;font-size:11px;color:#8a7a5a}.abar{display:block;height:4px;background:#1a140c;margin:3px 0 1px;border:1px solid #3a2f20}.abar i{display:block;height:100%;background:linear-gradient(90deg,#8a6a28,#e8c060)}
+.rrbox{margin-top:6px;padding:6px 8px;border:1px solid #4a3a22;background:rgba(0,0,0,.25)}.rrrow{padding:5px 0;border-top:1px solid #2a2218}.rrrow:first-of-type{border-top:0}.rrbtns{display:flex;gap:6px;margin-top:4px;flex-wrap:wrap}
 #tip .dense{font-size:12px;line-height:1.36}#tip .dense .tn{font-size:14px}
 #tip .tn{font-size:15px;font-weight:bold}
 #tip .aff{color:#7b8cff}
@@ -366,7 +369,11 @@ html.phone .panel{max-height:calc((var(--lh, 100vh) - 20px) / var(--pz,1.15));pa
     <label class="vol" id="optHapRow">按键震动 <input type="checkbox" id="optHap" style="width:18px;height:18px"></label>
     <label class="vol">自动喝药 <select id="optAutoHp" class="osel"><option value="0">关闭</option><option value="30">生命低于 30%</option><option value="40">生命低于 40%</option><option value="50">生命低于 50%</option></select></label>
     <label class="vol">隐藏低级魔法物品 <select id="optHideMagic" class="osel"><option value="0">不隐藏</option><option value="10">低于区域等级 10 级</option><option value="5">低于区域等级 5 级</option><option value="99">全部隐藏</option></select></label>
+    <label class="vol">自动拾取 <select id="optAutoLoot" class="osel"><option value="0">关闭</option><option value="1">符文、宝石、暗金、套装</option><option value="2">以上 + 稀有</option><option value="3">以上 + 魔法</option></select></label>
+    <label class="vol">自动续增益技能 <input type="checkbox" id="optAutoBuff" style="width:18px;height:18px"></label>
+    <label class="vol">画面帧率 <select id="optFps" class="osel"><option value="60">60 帧（流畅）</option><option value="30">30 帧（省电）</option></select></label>
     <button id="btnGuide" class="btn big gold">游戏攻略</button>
+    <button id="btnAch" class="btn big">成就与统计</button>
     <button id="btnKeys" class="btn big">快捷键一览</button>
     <button id="btnHelp" class="btn big">操作说明</button>
     <button id="btnQuit" class="btn big">保存并退出</button>
@@ -398,7 +405,7 @@ html.phone .panel{max-height:calc((var(--lh, 100vh) - 20px) / var(--pz,1.15));pa
     <div><kbd>鼠标左键</kbd> 移动 / 攻击 / 拾取 / 对话（按住持续）　<kbd>Shift</kbd>+左键 原地攻击</div>
     <div><kbd>鼠标右键</kbd> 施放当前选中的技能（按住连续施放）　<kbd>W A S D</kbd> 也可移动</div>
     <div><kbd>1</kbd>-<kbd>6</kbd> 切换右键技能　<kbd>Q</kbd> 治疗药水　<kbd>E</kbd> 法力药水　<kbd>R</kbd> 恢复药水</div>
-    <div><kbd>I</kbd> 物品栏　<kbd>C</kbd> 角色属性　<kbd>K</kbd> 技能　<kbd>J</kbd> 任务日志　<kbd>Tab</kbd> 大地图</div>
+    <div><kbd>I</kbd> 物品栏　<kbd>C</kbd> 角色属性　<kbd>K</kbd> 技能　<kbd>J</kbd> 任务日志　<kbd>Y</kbd> 成就　<kbd>Tab</kbd> 大地图</div>
     <div><kbd>O</kbd> 佣兵　<kbd>T</kbd> 开启城镇传送门　<kbd>Alt</kbd> 显示全部地面物品　<kbd>空格</kbd> 关闭面板　<kbd>Esc</kbd> 菜单</div>
     <div><kbd>N</kbd> 开关伤害数字　<kbd>G</kbd> 游戏攻略　<kbd>F1</kbd> / <kbd>?</kbd> 快捷键一览</div>
     <h3>游戏系统</h3>
@@ -437,6 +444,7 @@ html.phone .panel{max-height:calc((var(--lh, 100vh) - 20px) / var(--pz,1.15));pa
       <div><kbd>C</kbd><span>角色属性</span></div>
       <div><kbd>K</kbd><span>技能</span></div>
       <div><kbd>J</kbd><span>任务日志</span></div>
+      <div><kbd>Y</kbd><span>成就与统计</span></div>
       <div><kbd>O</kbd><span>佣兵</span></div>
       <div><kbd>Tab</kbd> / <kbd>M</kbd><span>大地图</span></div>
       <div><kbd>H</kbd><span>操作说明</span></div>
@@ -470,5 +478,6 @@ html.phone .panel{max-height:calc((var(--lh, 100vh) - 20px) / var(--pz,1.15));pa
 <script src="ui.js"></script>
 <script src="guide.js"></script>
 <script src="touch.js"></script>
+<script src="extra.js"></script>
 </body>
 </html>

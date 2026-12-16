@@ -292,7 +292,7 @@ function drawHUD() {
   for (let i = 0; i < 6; i++) { const id = p.bar && p.bar[i], sk = id && SKILLS[id]; if (!sk || !sk.cd || !skLvl(id)) continue; const cd = p.cd[id] || 0; if (cd > 0) { const x = x0 + i * (S + gap); ctx.fillStyle = 'rgba(0,0,0,0.65)'; ctx.fillRect(x, y0 + S * (1 - cd / sk.cd), S, S * cd / sk.cd); } }
   // 左上角区域信息
   ctx.textAlign = 'left'; ctx.font = 'bold 16px ' + SERIF;
-  const zn = `${ACTS[G.zone.act].n} · ${zoneName(G.zone.act, G.zone.zi)}`;
+  const zn = inAbyss() ? zoneName(G.zone.act, G.zone.zi) : `${ACTS[G.zone.act].n} · ${zoneName(G.zone.act, G.zone.zi)}`;
   ctx.fillStyle = '#000'; ctx.fillText(zn, 15, 27); ctx.fillStyle = '#e0c890'; ctx.fillText(zn, 14, 26);
   ctx.font = '12px ' + FONT; ctx.fillStyle = '#a89878';
   ctx.fillText(`${DIFFS[p.diff]}难度${G.zone.zi >= 0 ? ' · 怪物等级 ' + zoneLvl(G.zone.act, G.zone.zi) : ''} · 金币 ${p.gold}`, 14, 44);
@@ -323,6 +323,7 @@ function drawHUD() {
     ctx.globalAlpha = 1;
   }
   drawMinimap();
+  if (typeof drawTracker === 'function') try { drawTracker(); } catch (e) { console.error(e); }
   if (G.pendingGem != null) { ctx.textAlign = 'center'; ctx.font = '14px ' + FONT; ctx.fillStyle = '#ffd060'; ctx.fillText('镶嵌模式：点击一件带有空孔的装备（物品栏或已装备）', VW / 2, VH - 128); }
 }
 // 召唤物面板：按种类分组，头像 + 数量 + 每只的血条
@@ -390,7 +391,7 @@ function drawMinimap() {
   const dot = (x, y, c, r) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x / TILE, y / TILE, r / sc * 2, 0, 6.283); ctx.fill(); };
   for (const o of G.objs) {
     if (!m.explored[Math.floor(o.y / TILE) * m.w + Math.floor(o.x / TILE)]) continue;
-    const c = { wp: '#60a0ff', exit: '#ffd060', back: '#b0b0b0', tp: '#4080ff', bossportal: '#ff6020', quest: '#ffd700', npc: '#f0e0b0', stash: '#c08040' }[o.type];
+    const c = { abyssnext: '#c060ff', wp: '#60a0ff', exit: '#ffd060', back: '#b0b0b0', tp: '#4080ff', bossportal: '#ff6020', quest: '#ffd700', npc: '#f0e0b0', stash: '#c08040' }[o.type];
     if (c) dot(o.x, o.y, c, 3);
   }
   for (const gi of G.items) if (gi.it && (gi.it.rarity === 'unique' || gi.it.rarity === 'set')) dot(gi.x, gi.y, RAR[gi.it.rarity].c, 2.4);
